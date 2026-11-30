@@ -134,6 +134,142 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 </div>
 <div id="ps" class="pop panel" hidden>
   <label>Pressure <input id="k_press" type="range" min="0" max="100"></label>
+  <label>Strength (smear, liquify) <input id="k_smudge" type="range" min="0" max="100"></label>
+  <label>Rake bristle gap (px) <input id="k_gap" type="range" min="2" max="30"></label>
+  <label>Mix amount (with layer colour) <input id="k_mixamt" type="range" min="0" max="100"></label>
+  <label style="flex-direction:row;align-items:center;gap:8px"><input id="k_mix" type="checkbox" style="width:auto;height:auto"> Mix with layer colour</label>
+  <label>Lasso grunge <input id="k_grunge" type="range" min="0" max="100"></label>
+  <button id="k_grad" aria-pressed="false">Line colour gradient</button>
+  <label>Gradient ramp speed <input id="k_ramp" type="range" min="0" max="100"></label>
+  <label>Eyedropper hold (ms, max = off) <input id="k_hold" type="range" min="200" max="1500"></label>
+  <label>Bristle dryness (Dry brush) <input id="k_dry" type="range" min="0" max="100"></label>
+  <label>Spatter noise (density) <input id="k_spn" type="range" min="0" max="100"></label>
+  <label>Spatter particle size <input id="k_sps" type="range" min="0" max="100"></label>
+  <div id="dbg" style="font-size:11px;color:var(--mute)">Pen debug: touch with the pen</div>
+</div>
+<div id="pv" class="pop panel" hidden>
+  <button id="sv_png">Save PNG (lossless)</button>
+  <button id="sv_jpg">Save JPEG</button>
+  <label>JPEG quality <input id="k_jq" type="range" min="50" max="100"></label>
+  <button id="cz">Canvas size…</button>
+  <button id="spj">Save project</button>
+  <label class="bl" for="pfile">Open project<input id="pfile" type="file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></label>
+  <button id="rc">Record video</button>
+  <button id="fsb">Full screen</button>
+  <button id="np">New project</button>
+</div>
+<div id="rm" class="pop panel" hidden><button id="rconv" style="color:var(--tx)">Convert to paint layer</button><button id="rdel">🗑 Delete reference</button></div>
+<div id="pz" class="pop panel" hidden>
+  <label>Width (px) <input id="cw" type="number" min="64" max="4096"></label>
+  <label>Height (px) <input id="ch" type="number" min="64" max="4096"></label>
+  <label class="ck"><input id="clock" type="checkbox" checked> Lock aspect</label>
+  <label class="ck"><input id="cscale" type="checkbox" checked> Scale paint with canvas</label>
+  <button id="capply">Apply</button>
+</div>
+<div id="sm" class="pop panel" hidden><button data-a="cut">Cut</button><button data-a="copy">Copy</button><button data-a="dup">Duplicate to new layer</button><button data-a="paste">Paste to new layer</button></div>
+<div id="sheet" hidden><img id="shimg" alt="Exported painting"><video id="shvid" controls playsinline hidden style="max-width:92%;max-height:70%"></video><p id="shp">Right-click or press and hold the image, then choose Save image.</p><button id="shx">Close</button></div>
+<div id="loupe" hidden></div>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),paper=$('#paper'),stack=$('#stack'),ov=$('#ov'),octx=ov.getContext('2d'),dock=$('#dock');
+const dpr=Math.min(window.devicePixelRatio||1,2);
+let R=Math.random;const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=()=>R()*2-1;
+const st={tool:'round',erase:false,h:37,s:0,b:50,sizePos:50,size:50,jit:0,press:80,smudge:70,blur:0,noise:40,grad:false,ramp:0,jq:92,op:100,spN:60,spS:12,dry:55,hold:450,mix:false,mixAmt:50,rkGap:6,grunge:0};
+let cv,ctx,W=0,H=0,hist=[],layers=[],act=0,lid=0,penSeen=false,penOnly=true;
+let bid=0,gid=0,lastPen=0;
+const view={x:0,y:0,s:1,a:0};
+function applyView(){paper.style.transformOrigin='0 0';paper.style.transform=`translate(${view.x}px,${view.y}px) rotate(${view.a}rad) scale(${view.s})`}
+
+function hsb(h,s,b,a=1){
+  h=((h%360)+360)%360;s=clamp(s,0,100)/100;b=clamp(b,0,100)/100;
+  const f=n=>{const k=(n+h/60)%6;return b-b*s*Math.max(0,Math.min(k,4-k,1))};
+  return `rgba(${Math.round(f(5)*255)},${Math.round(f(3)*255)},${Math.round(f(1)*255)},${a})`;
+}
+let tT=0;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),900)}
+
+/* ---------- layers ---------- */
+function sizeCv(k,w,h){k.width=Math.max(1,w*dpr);k.height=Math.max(1,h*dpr);k.style.width=w+'px';k.style.height=h+'px';k.getContext('2d').setTransform(dpr,0,0,dpr,0,0)}
+function thumb(l){const g=l.th.getContext('2d');g.clearRect(0,0,36,48);g.drawImage(l.cv,0,0,36,48)}
+function renderStack(){stack.replaceChildren(...layers.map(l=>l.cv))}
+function addLayer(){
+  const k=document.createElement('canvas'),th=document.createElement('canvas');th.width=36;th.height=48;
+  sizeCv(k,W||300,H||400);
+  const l={id:++lid,name:'Layer '+lid,cv:k,ctx:k.getContext('2d',{willReadFrequently:true}),th,vis:true,mode:'normal'};
+  layers.splice(act+(layers.length?1:0),0,l);renderStack();setActive(layers.indexOf(l));
+}
+function setActive(i){act=i;cv=layers[i].cv;ctx=layers[i].ctx;renderLayers()}
+function renderLayers(){
+  const list=$('#list');list.replaceChildren();
+  for(let i=layers.length-1;i>=0;i--){
+    const l=layers[i],r=document.createElement('div');r.className='row'+(i===act?' on':'');
+    const eye=document.createElement('button');eye.className='eye';eye.textContent=l.vis?'👁':'–';eye.setAttribute('aria-label','Toggle visibility');
+    eye.onclick=e=>{e.stopPropagation();l.vis=!l.vis;l.cv.style.visibility=l.vis?'visible':'hidden';renderLayers()};
+    const nm=document.createElement('span');nm.textContent=l.name+(l.group?' ⛓':'')+(l.mode&&l.mode!=='normal'?' · '+l.mode:'');if(l.group)r.style.borderLeft='3px solid hsl('+(l.group*67%360)+',70%,60%)';
+    const mv=document.createElement('div');mv.className='mv';
+    for(const [g,d,t] of [['▴',1,'Move layer up'],['▾',-1,'Move layer down']]){const bt=document.createElement('button');bt.textContent=g;bt.setAttribute('aria-label',t);bt.onclick=e=>{e.stopPropagation();moveLayer(i,d)};mv.append(bt)}
+    r.append(l.th,nm,mv,eye);r.onclick=()=>setActive(i);list.append(r);thumb(l);
+  }
+  const p=document.createElement('div');p.className='row';p.innerHTML='<canvas></canvas><span>Paper</span>';
+  const pe=document.createElement('button');pe.className='eye';pe.textContent=paper.style.background==='transparent'?'–':'👁';
+  pe.onclick=()=>{paper.style.background=paper.style.background==='transparent'?'#46464f':'transparent';renderLayers()};
+  p.append(pe);list.append(p);
+}
+$('#ladd').onclick=addLayer;
+$('#ldel').onclick=()=>{if(layers.length<2)return toast('KEEP ONE LAYER');layers.splice(act,1);renderStack();setActive(Math.min(act,layers.length-1))};
+const showLayers=v=>{$('#lay').hidden=!v;$('#lt').setAttribute('aria-pressed',v)};
+$('#lt').onclick=()=>showLayers($('#lay').hidden);$('#lhide').onclick=()=>showLayers(false);
+
+/* ---------- paper sizing (keeps paint on resize) ---------- */
+function fit(){
+  if(W)return;
+  const sw=stage.clientWidth,sh=stage.clientHeight,m=10;
+  let w=sw-2*m,h=w*4/3;if(h>sh-2*m){h=sh-2*m;w=h*3/4}
+  w=Math.round(w);h=Math.round(h);
+  if(w<10||h<10||(w===W&&h===H))return;
+  paper.style.width=w+'px';paper.style.height=h+'px';paper.style.left='0px';paper.style.top='0px';view.x=(sw-w)/2;view.y=(sh-h)/2;view.s=1;view.a=0;applyView();
+  for(const l of layers){
+    const old=document.createElement('canvas');old.width=l.cv.width;old.height=l.cv.height;old.getContext('2d').drawImage(l.cv,0,0);
+    sizeCv(l.cv,w,h);if(W)l.ctx.drawImage(old,0,0,old.width/dpr,old.height/dpr);thumb(l);
+  }
+  sizeCv(ov,w,h);W=w;H=h;clearHist();
+}
+new ResizeObserver(fit).observe(stage);
+
+/* ---------- colour ---------- */
+const wc=$('#wheel'),wx=wc.getContext('2d'),WS=440,CR=210,IR=168,HALF=IR*.72;let wmode=null;
+function drawWheel(){
+  wx.clearRect(0,0,WS,WS);const c=WS/2;
+  const g=wx.createConicGradient(-Math.PI/2,c,c);for(let i=0;i<=6;i++)g.addColorStop(i/6,hsb(i*60,100,100));
+  wx.fillStyle=g;wx.beginPath();wx.arc(c,c,CR,0,6.2832);wx.arc(c,c,IR,0,6.2832,true);wx.fill('evenodd');
+  const x0=c-HALF,L=HALF*2,h1=wx.createLinearGradient(x0,0,x0+L,0);h1.addColorStop(0,'#fff');h1.addColorStop(1,hsb(st.h,100,100));
+  wx.fillStyle=h1;wx.fillRect(x0,x0,L,L);
+  const v1=wx.createLinearGradient(0,x0,0,x0+L);v1.addColorStop(0,'rgba(0,0,0,0)');v1.addColorStop(1,'#000');wx.fillStyle=v1;wx.fillRect(x0,x0,L,L);
+  const a=st.h/360*6.2832-Math.PI/2,rm=(CR+IR)/2;
+  const mk=(x,y)=>{wx.beginPath();wx.arc(x,y,11,0,6.2832);wx.lineWidth=4;wx.strokeStyle='#000';wx.stroke();wx.lineWidth=2;wx.strokeStyle='#fff';wx.stroke()};
+  mk(c+Math.cos(a)*rm,c+Math.sin(a)*rm);mk(x0+st.s/100*L,x0+(1-st.b/100)*L);
+}
+function wheelPick(e){
+  const r=wc.getBoundingClientRect(),k=WS/r.width,x=(e.clientX-r.left)*k-WS/2,y=(e.clientY-r.top)*k-WS/2;
+  if(wmode===null)wmode=Math.hypot(x,y)>HALF*1.45?'h':'sv';
+  if(wmode==='h')st.h=((Math.atan2(y,x)+Math.PI/2)/6.2832*360+360)%360;
+  else{st.s=clamp((x+HALF)/(HALF*2)*100,0,100);st.b=clamp(100-(y+HALF)/(HALF*2)*100,0,100)}
+  sync();
+}
+wc.addEventListener('pointerdown',e=>{wc.setPointerCapture(e.pointerId);wmode=null;wheelPick(e)});
+wc.addEventListener('pointermove',e=>{if(wc.hasPointerCapture(e.pointerId))wheelPick(e)});
+
+/* ---------- docker, popups ---------- */
+const TOOLS=[['round','●','Round'],['brush','🖌','Brush'],['dry','⌇','Dry'],['pencil','✎','Pencil'],['proko','✐','Proko'],['square','▪','Square'],['line','╱','Line'],['spatter','⁘','Spatter'],['fan','◠','Fan'],['rake','⋔','Smear'],['smearp','⋔','Smear+'],['rakel','⫴','Rake'],['liquify','≋','Liquify'],['lasso','◔','Lasso'],['select','⬚','Select']];
+const tools=$('#tools');
+for(const [id,g,n] of TOOLS){const b=document.createElement('button');b.dataset.t=id;b.setAttribute('aria-label',n);b.innerHTML=`<b>${g}</b>${n}`;b.onclick=()=>{st.tool=id;sync()};tools.append(b)}
+{const b=document.createElement('button');b.id='eb';b.dataset.t='';b.setAttribute('aria-label','Eraser');b.innerHTMeight="440"></canvas>
+  <button id="eyed">Pick from canvas</button>
+</div>
+<div id="ps" class="pop panel" hidden>
+  <label>Pressure <input id="k_press" type="range" min="0" max="100"></label>
   <label>Strength (rake, liquify) <input id="k_smudge" type="range" min="0" max="100"></label>
   <button id="k_grad" aria-pressed="false">Line colour gradient</button>
   <label>Gradient ramp speed <input id="k_ramp" type="range" min="0" max="100"></label>
