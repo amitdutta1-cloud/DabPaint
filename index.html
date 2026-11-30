@@ -392,23 +392,101 @@ function liquifyDab(x,y,pr){
   ltx.globalCompositeOperation='destination-in';ltx.drawImage(lqm,0,0);
   ctx.globalCompositeOperation='destination-out';ctx.globalAlpha=.5;ctx.drawImage(lqm,x-s/2,y-s/2,s,s);
   ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.drawImage(lt,x-s/2,y-s/2,s,s);
+/* ---------- engines ---------- */
+/* jitter: gentle (quadratic) up to 50% of slider = 15 effective, then linear up to 100 */
+const jE=()=>{const t=st.jit/100;return t<=.5?15*Math.pow(t/.5,2):15+85*((t-.5)/.5)};
+let c={h:0,s:0,b:0};
+
+/* ---- colour mixing with existing layer colour (st.mix on/off, st.mixAmt 0-100) ---- */
+let msnap=null;
+function mixBegin(){msnap=st.mix?ctx.getImageData(0,0,cv.width,cv.height):null}
+function mixAt(x,y){
+  if(!msnap||x==null)return null;
+  const X=Math.round(x*dpr),Y=Math.round(y*dpr);
+  if(X<0||Y<0||X>=msnap.width||Y>=msnap.height)return null;
+  const i=(Y*msnap.width+X)*4,d=msnap.data;
+  return d[i+3]>12?[d[i],d[i+1],d[i+2],d[i+3]/255]:null;
+}
+function toHSB(r,g,b){
+  r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),dl=M-m;let h=0;
+  if(dl){h=M===r?((g-b)/dl)%6:M===g?(b-r)/dl+2:(r-g)/dl+4;h*=60;if(h<0)h+=360}
+  return{h,s:M?dl/M*100:0,b:M*100};
+}
+const newWalk=()=>{const j=jE();c={h:st.h+rnd()*j*.5,s:st.s+rnd()*j*.4,b:st.b+rnd()*j*.15};mixBegin()};
+const step=(x,y)=>{
+  const j=jE();c.h+=rnd()*j*.35;c.s=clamp(c.s+rnd()*j*.5,0,100);c.b=clamp(c.b+rnd()*j*.3,20,100);
+  const m=mixAt(x,y);
+  if(m){const t=toHSB(m[0],m[1],m[2]),f=st.mixAmt/100*.3*m[3];
+    c.h=(c.h+((t.h-c.h+540)%360-180)*f+360)%360;c.s+=(t.s-c.s)*f;c.b+=(t.b-c.b)*f}
+};
+const col=(a=1)=>hsb(c.h,c.s,c.b,a);
+
+function roundDab(x,y,pr){step(x,y);ctx.fillStyle=col();ctx.beginPath();ctx.arc(x,y,Math.max(.4,st.size/2*pr),0,6.2832);ctx.fill()}
+const T=96,mask=document.createElement('canvas');mask.width=mask.height=T;
+(function(){const m=mask.getContext('2d'),d=m.createImageData(T,T),cl=Array.from({length:T},Math.random);
+  for(let y=0;y<T;y++)for(let x=0;x<T;x++){const n=Math.random()*.55+cl[x]*.45;d.data[(y*T+x)*4+3]=n>.4?255*Math.min(1,(n-.4)*3.5):0}
+  m.putImageData(d,0,0)})();
+const tile=document.createElement('canvas');tile.width=tile.height=T;const tctx=tile.getContext('2d');
+/* tinted tiles are cached, so a square dab is a single drawImage */
+const TC=new Map();
+function sqTile(rot,h,s,b){
+  const key=rot+'|'+Math.round(h/3)+'|'+Math.round(s/3)+'|'+Math.round(b/3);let t=TC.get(key);if(t)return t;
+  if(TC.size>160)TC.clear();
+  t=document.createElement('canvas');t.width=t.height=T;const g=t.getContext('2d');
+  g.fillStyle=hsb(h,s,b);g.fillRect(0,0,T,T);g.globalCompositeOperation='destination-in';
+  g.translate(T/2,T/2);g.rotate(rot*Math.PI/2);g.drawImage(mask,-T/2,-T/2);
+  TC.set(key,t);return t;
+}
+function squareDab(x,y,pr){step(x,y);const s=Math.max(1,st.size*pr);ctx.drawImage(sqTile((Math.random()*4)|0,c.h,c.s,c.b),x-s/2,y-s/2,s,s)}
+/* spatter grains are pre-rendered into a few cached discs per size, density and colour, so each dab is one drawImage */
+const SC=new Map();
+function spatTile(R,ps,n,h,s,b,v){
+  const key=[R,ps.toFixed(1),n,Math.round(h/4),Math.round(s/4),Math.round(b/4),v].join('|');let t=SC.get(key);if(t)return t;
+  if(SC.size>150)SC.clear();
+  const D=Math.ceil(R*2*dpr)+2;t=document.createElement('canvas');t.width=t.height=D;const g=t.getContext('2d');g.scale(dpr,dpr);
+  const C=D/dpr/2,pal=[0,1,2,3,4,5].map(()=>hsb(h+rnd()*6,s+rnd()*10,b+rnd()*8));
+  for(let i=0;i<n;i++){const a=Math.random()*6.2832,r=Math.sqrt(Math.random())*R;g.fillStyle=pal[(Math.random()*6)|0];g.fillRect(C+Math.cos(a)*r-ps/2,C+Math.sin(a)*r-ps/2,ps,ps)}
+  SC.set(key,t);return t;
+}
+function spatDab(x,y,pr){
+  const R=Math.max(2,Math.round(st.size/2*pr/2)*2),ps=1+st.spS/100*11,n=Math.min(1500,Math.round(R*R*(st.spN/100)*.35/(ps*ps*.25)));step(x,y);
+  const t=spatTile(R,ps,n,c.h,c.s,c.b,(Math.random()*6)|0),C=t.width/dpr/2;ctx.drawImage(t,x-C,y-C,C*2,C*2);
+}
+/* liquify: shifts a feathered patch of paint along the drag. Only a few drawImage calls per dab, no pixel loops or filters, so it stays fast */
+let lqx=0,lqy=0,lqm=null,lqs=0;const lt=document.createElement('canvas'),ltx=lt.getContext('2d');
+function liquifyDab(x,y,pr){
+  const s=Math.max(6,st.size),pd=Math.ceil(s*dpr);
+  if(lqs!==pd){lqs=pd;lt.width=lt.height=pd;lqm=document.createElement('canvas');lqm.width=lqm.height=pd;
+    const g=lqm.getContext('2d'),gr=g.createRadialGradient(pd/2,pd/2,0,pd/2,pd/2,pd/2);
+    gr.addColorStop(0,'#000');gr.addColorStop(.5,'#000');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,pd,pd)}
+  const f=(.5+st.smudge/100)*(.4+.6*pr),dx=(x-lqx)*f,dy=(y-lqy)*f;lqx=x;lqy=y;
+  if(!dx&&!dy)return;
+  ltx.globalCompositeOperation='source-over';ltx.clearRect(0,0,pd,pd);
+  ltx.drawImage(cv,(x-dx-s/2)*dpr,(y-dy-s/2)*dpr,pd,pd,0,0,pd,pd);
+  ltx.globalCompositeOperation='destination-in';ltx.drawImage(lqm,0,0);
+  ctx.globalCompositeOperation='destination-out';ctx.globalAlpha=.5;ctx.drawImage(lqm,x-s/2,y-s/2,s,s);
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.drawImage(lt,x-s/2,y-s/2,s,s);
 }
 let snap=null,brs=[],dir={x:1,y:0};
 function px(x,y){const X=Math.round(x*dpr),Y=Math.round(y*dpr);if(!snap||X<0||Y<0||X>=cv.width||Y>=cv.height)return[0,0,0,0];
   const i=(Y*cv.width+X)*4,d=snap.data,a=d[i+3]/255;return[d[i]*a,d[i+1]*a,d[i+2]*a,a]}
-function rakeStart(){
+
+/* ---- SMEAR (formerly "rake"); smear(p,true) = Smear-Paint, loaded with the brush colour ---- */
+const pc=document.createElement('canvas');pc.width=pc.height=1;const pg=pc.getContext('2d',{willReadFrequently:true});
+function paintRGB(){step();pg.clearRect(0,0,1,1);pg.fillStyle=col();pg.fillRect(0,0,1,1);const d=pg.getImageData(0,0,1,1).data;return[d[0],d[1],d[2],1]}
+function smearStart(){
   const n=clamp(Math.round(st.size/2.5),6,40);brs=[];
   for(let i=0;i<n;i++)brs.push({o:(i/(n-1)-.5)*st.size,hold:clamp(.35+Math.random()*.45+st.smudge/100*.19,0,.985),x:null,y:0,c:null});
 }
-function rake(p){
+function smear(p,paint){
   const dx=p.x-last.x,dy=p.y-last.y,d=Math.hypot(dx,dy);if(d<.5)return;
   dir={x:dir.x*.6+dx/d*.4,y:dir.y*.6+dy/d*.4};const l=Math.hypot(dir.x,dir.y)||1;dir.x/=l;dir.y/=l;
-  ctx.lineCap='round';ctx.lineWidth=1.3;const seg=[];
+  ctx.lineCap='round';ctx.lineWidth=1.3;const seg=[],P=paint?paintRGB():null,r=.06*(1-st.smudge/100*.5);
   for(const b of brs){
     const o=b.o*p.pr,x=p.x-dir.y*o,y=p.y+dir.x*o,s=px(x,y);
-    if(b.x===null){b.x=x;b.y=y;b.c=s;continue}
+    if(b.x===null){b.x=x;b.y=y;b.c=paint?P.slice():s;continue}
     const k=Math.pow(b.hold,Math.hypot(x-b.x,y-b.y)/6),q=b.c;
-    q[0]=s[0]*(1-k)+q[0]*k;q[1]=s[1]*(1-k)+q[1]*k;q[2]=s[2]*(1-k)+q[2]*k;q[3]=s[3]*(1-k)+q[3]*k;
+    for(let i=0;i<4;i++){q[i]=s[i]*(1-k)+q[i]*k;if(paint)q[i]=q[i]*(1-r)+P[i]*r}
     seg.push(b,b.x,b.y,x,y);b.x=x;b.y=y;
   }
   if(!seg.length)return;
@@ -418,6 +496,66 @@ function rake(p){
   ctx.globalCompositeOperation='source-over';
   for(let i=0;i<seg.length;i+=5){const q=seg[i].c,a=q[3];if(a>.03){ctx.strokeStyle=`rgba(${q[0]/a|0},${q[1]/a|0},${q[2]/a|0},${a})`;ctx.beginPath();ctx.moveTo(seg[i+1],seg[i+2]);ctx.lineTo(seg[i+3],seg[i+4]);ctx.stroke()}}
 }
+/* back-compat aliases so existing dispatch code keeps working */
+const rakeStart=smearStart,rake=p=>smear(p,false);
+
+/* ---- RAKE (non-smearing): st.rkGap = px between bristles ---- */
+let rkp=[];
+const rakeLinesStart=()=>{rkp=[]};
+function rakeLines(p){
+  const dx=p.x-last.x,dy=p.y-last.y,d=Math.hypot(dx,dy);if(d<.5)return;
+  dir={x:dir.x*.6+dx/d*.4,y:dir.y*.6+dy/d*.4};const l=Math.hypot(dir.x,dir.y)||1;dir.x/=l;dir.y/=l;
+  const gap=Math.max(1.5,st.rkGap),n=Math.floor(st.size/gap)+1;step(p.x,p.y);
+  ctx.lineCap='round';ctx.strokeStyle=col();ctx.lineWidth=Math.max(1,Math.min(gap*.5,3))*(.5+.5*p.pr);ctx.beginPath();
+  for(let i=0;i<n;i++){const o=(i-(n-1)/2)*gap,x=p.x-dir.y*o,y=p.y+dir.x*o,q=rkp[i];
+    if(q){ctx.moveTo(q.x,q.y);ctx.lineTo(x,y)}rkp[i]={x,y}}
+  ctx.stroke();
+}
+
+/* ---- PROKO PENCIL (from Infinite Painter video): soft dabs, 2% spacing, pressure+tilt size, grain fixed to canvas ---- */
+const grainPat=(()=>{const p=ctx.createPattern(mask,'repeat');if(p&&p.setTransform){p.setTransform(new DOMMatrix().rotate(62).scale(.34*3))}return p})();
+const PK={range:.05,flow:.82,soft:.44,depth:.49};
+const dt=document.createElement('canvas'),dg=dt.getContext('2d');let pkCarry=0;
+const prokoStart=()=>{pkCarry=0};
+function prokoDab(x,y,s){
+  const D=Math.ceil(s*dpr)+2,r=s/2;if(dt.width!==D){dt.width=dt.height=D}
+  const x0=x-D/dpr/2,y0=y-D/dpr/2;
+  dg.setTransform(1,0,0,1,0,0);dg.globalCompositeOperation='source-over';dg.globalAlpha=1;dg.clearRect(0,0,D,D);dg.scale(dpr,dpr);
+  const C=D/dpr/2,gr=dg.createRadialGradient(C,C,r*(1-PK.soft)*.8,C,C,r);
+  gr.addColorStop(0,col());gr.addColorStop(1,col(0));dg.fillStyle=gr;dg.fillRect(0,0,D,D);
+  /* grain anchored to canvas coords (translate by -x0,-y0), so it doesn't slide with the pen */
+  dg.globalCompositeOperation='destination-out';dg.globalAlpha=PK.depth*(1.15-.5*Math.min(1,s/st.size));
+  dg.translate(-x0,-y0);dg.fillStyle=grainPat;dg.fillRect(x0,y0,D,D);dg.globalAlpha=1;
+  ctx.globalAlpha=PK.flow;ctx.drawImage(dt,x0,y0,D/dpr,D/dpr);ctx.globalAlpha=1;
+}
+function prokoSeg(a,b,pr,tl=0){          // tl = pen tilt 0..1 (optional)
+  const curve=Math.pow(pr,.7)+tl*.45*pr;
+  const s=Math.max(1,st.size*(PK.range+(1-PK.range)*Math.min(1.3,curve)));
+  const sp=Math.max(.8,s*.02),d=Math.hypot(b.x-a.x,b.y-a.y);let t=sp-pkCarry;
+  for(;t<=d;t+=sp){const k=t/d,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k;step(x,y);prokoDab(x,y,s)}
+  pkCarry=d-(t-sp);
+}
+
+/* ---- GRUNGE lasso fill: pathFn(g) builds the selection path on g; st.grunge 0-100 ---- */
+function grungeFill(pathFn,colour){
+  const t=document.createElement('canvas');t.width=cv.width;t.height=cv.height;const g=t.getContext('2d'),W=cv.width/dpr,H=cv.height/dpr;
+  g.scale(dpr,dpr);g.fillStyle=colour;g.beginPath();pathFn(g);g.fill();
+  if(st.grunge>0){g.globalCompositeOperation='destination-out';const pat=g.createPattern(mask,'repeat');g.fillStyle=pat;
+    for(const sc of [1,.6]){g.save();g.globalAlpha=st.grunge/100*(sc===1?.9:.6);g.translate(Math.random()*T,Math.random()*T);g.rotate(Math.random()*6.28);g.scale(sc,sc);g.fillRect(-W*2,-H*2,W*4,H*4);g.restore()}}
+  ctx.drawImage(t,0,0,W,H);
+}
+
+/* ---- brush size preview ring (call sizePreview() whenever st.size changes) ---- */
+const spv=document.createElement('div');
+spv.style.cssText='position:fixed;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 0 1px #000;border-radius:50%;opacity:0;transition:opacity .15s;z-index:99;transform:translate(-50%,-50%)';
+document.body.appendChild(spv);let spT;
+function sizePreview(){
+  const pr=document.getElementById('paper'),sg=document.getElementById('stage').getBoundingClientRect(),
+        d=Math.max(2,st.size*pr.getBoundingClientRect().width/pr.offsetWidth);
+  Object.assign(spv.style,{width:d+'px',height:d+'px',left:sg.left+sg.width/2+'px',top:sg.top+sg.height/2+'px',opacity:1});
+  clearTimeout(spT);spT=setTimeout(()=>spv.style.opacity=0,700);
+}
+
 
 /* ---------- input (S Pen pressure) ---------- */
 /* line: a straight segment from press point to release point, in the chosen size, colour and jitter. A fixed seed keeps the live preview identical to the committed line */
