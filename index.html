@@ -48,6 +48,11 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 #tools button b{font-size:18px;font-weight:500;line-height:1}
 #sdock{position:fixed;z-index:6;padding:4px;display:flex;flex-direction:column;align-items:center;touch-action:none}
 #sdock .strips{display:flex;gap:6px;padding:2px 0 4px}
+#udock{position:fixed;z-index:6;padding:4px;display:flex;flex-direction:column;align-items:center;touch-action:none}
+#udock .urow{display:flex;gap:6px;padding:2px 0 4px}
+#udock button{width:64px;height:64px;border-radius:12px;font-size:38px;display:flex;align-items:center;justify-content:center}
+#lay .crow{padding:2px 6px 0}
+#lay .crow button{width:100%;height:28px;font-size:12px;border-radius:7px}
 #dock .bot{display:flex;justify-content:center;gap:3px;margin-top:4px}
 #sw{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 2px #fff6}
 .vbar{position:relative;width:68px;height:140px;flex:none;background:#4b4c56;border-radius:9px;overflow:hidden;touch-action:none;cursor:ns-resize;--p:0}
@@ -90,15 +95,13 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 </style>
 </head>
 <body>
-<div id="stage"><div id="paper"><div id="stack"></div><canvas id="ov"></canvas></div></div>
+<div id="stage"><div id="paper"><div id="stack"></div><canvas id="ov"></canvas></div></
 <div id="refs"></div>
 
 <div id="bar" class="panel">
   <label id="imp" for="file" role="button" aria-label="Import reference image">🖼<input id="file" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></label>
   <button id="sv" aria-label="Save image">💾</button>
-  <button id="undo" aria-label="Undo">↩</button>
-  <button id="redo" aria-label="Redo">↪</button>
-  <button id="clr" aria-label="Clear layer">✕</button>
+ 
   <button id="tg" aria-label="Two-finger mode">⇅</button>
   <button id="pen" aria-label="Pen only" aria-pressed="true">✍</button>
   <button id="lt" aria-label="Layers" aria-pressed="true">▤</button>
@@ -106,7 +109,8 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 
 <div id="lay" class="panel">
   <div class="grip" id="lgrip" aria-label="Move layers"><i></i></div>
-  <header><button id="ladd" aria-label="Add layer">＋</button><button id="ldup" aria-label="Duplicate layer">⧉</button><button id="lmerge" aria-label="Merge layer down">⤓</button><button id="lmode" aria-label="Layer blend mode">fx</button><button id="lgrp" aria-label="Group with layer below">⛓</button><button id="ldel" aria-label="Delete layer">🗑</button><button id="lhide" aria-label="Hide layers">✕</button></header>
+  <div class="crow"><button id="clr" aria-label="Clear layer">✕ Clear layer</button></div>
+  <header><button id="ladd" aria-label="Add layer">＋</button><button id="ldup" aria-label="Duplicate layer">⧉</button><button id="lmerge" aria-label="Merge layer down">⤓</button><button id="lmode" aria-label="Layer blend mode">fx</button><button id="lgrp" aria-label="Group with layer below"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/></svg></button><button id="ldel" aria-label="Delete layer">🗑</button><button id="lhide" aria-label="Hide layers">✕</button></header>
   <div id="list"></div>
 </div>
 
@@ -124,6 +128,14 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
     <div class="vbar" id="vs" role="slider" aria-label="Size"></div>
     <div class="vbar" id="vj" role="slider" aria-label="Color jitter"></div>
     <div class="vbar" id="vo" role="slider" aria-label="Opacity"></div>
+  </div>
+</div>
+
+<div id="udock" class="panel">
+  <div class="grip" id="ugrip" aria-label="Move undo/redo"><i></i></div>
+  <div class="urow">
+    <button id="undo" aria-label="Undo">↩</button>
+    <button id="redo" aria-label="Redo">↪</button>
   </div>
 </div>
 
@@ -209,7 +221,7 @@ function renderLayers(){
     const l=layers[i],r=document.createElement('div');r.className='row'+(i===act?' on':'');
     const eye=document.createElement('button');eye.className='eye';eye.textContent=l.vis?'👁':'–';eye.setAttribute('aria-label','Toggle visibility');
     eye.onclick=e=>{e.stopPropagation();l.vis=!l.vis;l.cv.style.visibility=l.vis?'visible':'hidden';renderLayers()};
-    const nm=document.createElement('span');nm.textContent=l.name+(l.group?' ⛓':'')+(l.mode&&l.mode!=='normal'?' · '+l.mode:'');if(l.group)r.style.borderLeft='3px solid hsl('+(l.group*67%360)+',70%,60%)';
+    const nm=document.createElement('span');nm.textContent=l.name+(l.group?' ○':'')+(l.mode&&l.mode!=='normal'?' · '+l.mode:'');if(l.group)r.style.borderLeft='3px solid hsl('+(l.group*67%360)+',70%,60%)';
     const mv=document.createElement('div');mv.className='mv';
     for(const [g,d,t] of [['▴',1,'Move layer up'],['▾',-1,'Move layer down']]){const bt=document.createElement('button');bt.textContent=g;bt.setAttribute('aria-label',t);bt.onclick=e=>{e.stopPropagation();moveLayer(i,d)};mv.append(bt)}
     r.append(l.th,nm,mv,eye);r.onclick=()=>setActive(i);list.append(r);thumb(l);
@@ -300,7 +312,7 @@ function makeDockable(el,gr,key){
   gr.addEventListener('pointermove',e=>{if(!d)return;const x=e.clientX-d.dx,y=e.clientY-d.dy;if(el===dock&&sAtt){place(el,x,Math.min(y,innerHeight-el.offsetHeight-sdock.offsetHeight-6));stick()}else place(el,x,y)});
   gr.addEventListener('pointerup',()=>{if(!d)return;d=null;snapEdge(el);if(el===dock&&sAtt)stick();try{localStorage.setItem(key,el.style.left+'|'+el.style.top+'|'+(sAtt?1:0))}catch(e){}});
 }
-const lay=$('#lay');makeDockable(dock,$('#grip'),'dock');makeDockable(sdock,$('#sgrip'),'sdock');makeDockable(lay,$('#lgrip'),'lay');makeDockable($('#cdock'),$('#cgrip'),'cdock');
+const lay=$('#lay');makeDockable(dock,$('#grip'),'dock');makeDockable(sdock,$('#sgrip'),'sdock');makeDockable(lay,$('#lgrip'),'lay');const udock=$('#udock');makeDockable(udock,$('#ugrip'),'udock');makeDockable($('#cdock'),$('#cgrip'),'cdock');
 /* the standalone colour picker resizes from its left corner so it can grow when docked at the right edge */
 {
   const rz=$('#crz'),cd=$('#cdock');let r=null;
@@ -1021,13 +1033,14 @@ $('#fsb').onclick=()=>{
 addLayer();fit();sync();
 function restore(el,key,dx,dy){let p=null;try{p=localStorage.getItem(key)}catch(e){}
   if(p){const [x,y]=p.split('|');place(el,parseFloat(x),parseFloat(y))}else place(el,dx,dy)}
-restore(dock,'dock',8,Math.max(48,innerHeight-dock.offsetHeight-sdock.offsetHeight-70));
+restore(dock,'dock',8,Math.max(48,innerHeight-dock.offsetHeight-sdock.offsetHeight-udock.offsetHeight-80));
 {let p=null;try{p=localStorage.getItem('sdock')}catch(e){}
  const a=p?p.split('|'):null;
  if(a&&a[2]==='0'){sAtt=false;place(sdock,parseFloat(a[0]),parseFloat(a[1]))}
  else{sAtt=true;place(dock,dock.offsetLeft,Math.min(dock.offsetTop,innerHeight-dock.offsetHeight-sdock.offsetHeight-6));stick()}}
 restore(lay,'lay',innerWidth-lay.offsetWidth-8,56);
-addEventListener('resize',()=>{place(dock,dock.offsetLeft,dock.offsetTop);if(sAtt)stick();else place(sdock,sdock.offsetLeft,sdock.offsetTop);place(lay,lay.offsetLeft,lay.offsetTop)});
+restore(udock,'udock',8,sdock.getBoundingClientRect().bottom+6);
+addEventListener('resize',()=>{place(dock,dock.offsetLeft,dock.offsetTop);if(sAtt)stick();else place(sdock,sdock.offsetLeft,sdock.offsetTop);place(lay,lay.offsetLeft,lay.offsetTop);place(udock,udock.offsetLeft,udock.offsetTop)});
 try{if(localStorage.getItem('cdockv')==='1')$('#cb').click()}catch(e){}
 </script>
 </body>
