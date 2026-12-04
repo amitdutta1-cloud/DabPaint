@@ -51,6 +51,17 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 #udock{position:fixed;z-index:6;padding:4px;display:flex;flex-direction:column;align-items:center;touch-action:none}
 #udock .urow{display:flex;gap:6px;padding:2px 0 4px}
 #udock button{width:64px;height:64px;border-radius:12px;font-size:38px;display:flex;align-items:center;justify-content:center}
+.sl,.ub{display:flex;flex-direction:column;align-items:center;gap:3px}
+.sl span,.ub span{font-size:10px;color:var(--mute);letter-spacing:.04em}
+#sd{position:fixed;inset:0;z-index:20;background:#0009;display:flex;align-items:center;justify-content:center}
+#sd [hidden],#sd[hidden]{display:none!important}
+#sd .box{width:min(320px,90vw);padding:16px;display:flex;flex-direction:column;gap:10px}
+#sd .nm{display:flex;gap:4px;align-items:center}
+#sd input[type=text]{flex:1;min-width:0;height:38px;border-radius:8px;border:0;background:var(--pan2);color:var(--tx);padding:0 10px;font-size:14px;user-select:text;-webkit-user-select:text}
+#sd label.ck{display:flex;gap:8px;align-items:center;font-size:12px}
+#sd .bt{display:flex;gap:8px}
+#sd .bt button{flex:1;height:38px;border-radius:8px;background:var(--pan2)}
+#sd #sdok{background:var(--acc);color:#000}
 #lay .crow{padding:2px 6px 0}
 #lay .crow button{width:100%;height:28px;font-size:12px;border-radius:7px}
 #dock .bot{display:flex;justify-content:center;gap:3px;margin-top:4px}
@@ -125,17 +136,17 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 <div id="sdock" class="panel">
   <div class="grip" id="sgrip" aria-label="Move sliders"><i></i></div>
   <div class="strips">
-    <div class="vbar" id="vs" role="slider" aria-label="Size"></div>
-    <div class="vbar" id="vj" role="slider" aria-label="Color jitter"></div>
-    <div class="vbar" id="vo" role="slider" aria-label="Opacity"></div>
+    <div class="sl"><div class="vbar" id="vs" role="slider" aria-label="Size"></div><span>Size</span></div>
+    <div class="sl"><div class="vbar" id="vo" role="slider" aria-label="Opacity"></div><span>Opacity</span></div>
+    <div class="sl"><div class="vbar" id="vj" role="slider" aria-label="Color jitter"></div><span>Jitter</span></div>
   </div>
 </div>
 
 <div id="udock" class="panel">
   <div class="grip" id="ugrip" aria-label="Move undo/redo"><i></i></div>
   <div class="urow">
-    <button id="undo" aria-label="Undo">↩</button>
-    <button id="redo" aria-label="Redo">↪</button>
+    <div class="ub"><button id="undo" aria-label="Undo">↩</button><span>Undo</span></div>
+    <div class="ub"><button id="redo" aria-label="Redo">↪</button><span>Redo</span></div>
   </div>
 </div>
 
@@ -180,6 +191,11 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 </div>
 <div id="sm" class="pop panel" hidden><button data-a="cut">Cut</button><button data-a="copy">Copy</button><button data-a="dup">Duplicate to new layer</button><button data-a="paste">Paste to new layer</button></div>
 <div id="sheet" hidden><img id="shimg" alt="Exported painting"><video id="shvid" controls playsinline hidden style="max-width:92%;max-height:70%"></video><p id="shp">Right-click or press and hold the image, then choose Save image.</p><button id="shx">Close</button></div>
+<div id="sd" hidden><div class="box panel">
+  <div class="nm"><input id="sdn" type="text" autocomplete="off" aria-label="File name"><span id="sde"></span></div>
+  <label class="ck" id="sdr" hidden><input id="sdv" type="checkbox" checked><span id="sdt">Save as new version</span></label>
+  <div class="bt"><button id="sdno">Cancel</button><button id="sdok">Save</button></div>
+</div></div>
 <div id="loupe" hidden></div>
 <div id="toast"></div>
 
@@ -814,7 +830,24 @@ ov.addEventListener('pointerup',endPick);ov.addEventListener('pointercancel',end
 /* export: paper plus visible layers at full canvas resolution; PNG is lossless */
 let dlCap=null,dlWhy='';
 const standalone=!(window.claude&&claude.use);
-function directDl(b,name){const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('SAVED '+name)}
+/* save-name dialog; remembers saved names so a repeat can be saved as _v2, _v3... */
+let svReg={},lastBase='painting';try{svReg=JSON.parse(localStorage.getItem('savedv')||'{}')}catch(e){}
+function askName(ext){return new Promise(res=>{
+  const d=$('#sd'),inp=$('#sdn'),ck=$('#sdv'),row=$('#sdr');$('#sde').textContent='.'+ext;inp.value=lastBase;d.hidden=false;
+  const clean=()=>inp.value.trim().replace(/\.(png|jpe?g|json|webm)$/i,'').replace(/[\\/:*?"<>|]/g,'');
+  const upd=()=>{const b=clean(),n=svReg[b+'.'+ext];row.hidden=!n;if(n)$('#sdt').textContent='Save as new version ('+b+'_v'+(n+1)+'.'+ext+')'};
+  const done=v=>{d.hidden=true;inp.oninput=inp.onkeydown=ck.onchange=$('#sdok').onclick=$('#sdno').onclick=null;res(v)};
+  inp.oninput=upd;upd();setTimeout(()=>{inp.focus();inp.select()},30);
+  inp.onkeydown=e=>{if(e.key==='Enter')$('#sdok').click();else if(e.key==='Escape')done(null)};
+  $('#sdno').onclick=()=>done(null);
+  $('#sdok').onclick=()=>{const b=clean();if(!b)return inp.focus();const k=b+'.'+ext,n=svReg[k];let name=b;
+    if(n&&ck.checked){name=b+'_v'+(n+1);svReg[k]=n+1}else if(!n)svReg[k]=1;
+    lastBase=b;try{localStorage.setItem('savedv',JSON.stringify(svReg))}catch(e){}
+    done(name+'.'+ext)};
+})}
+async function directDl(b,name){
+  if(window.showSaveFilePicker){try{const x=name.split('.').pop(),h=await showSaveFilePicker({suggestedName:name,types:[{description:x.toUpperCase(),accept:{[b.type||'application/octet-stream']:['.'+x]}}]});const w=await h.createWritable();await w.write(b);await w.close();return toast('SAVED '+h.name)}catch(e){if(e&&e.name==='AbortError')return toast('SAVE CANCELLED')}}
+  const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('SAVED '+name)}
 if(window.claude&&claude.use)claude.use('downloads').then(d=>{dlCap=d;if(!d)dlWhy='SAVING NEEDS THE CLAUDE.AI VIEW OR APP'},e=>{dlWhy='SAVING UNAVAILABLE: '+((e&&e.code)||'ERROR')});
 else dlWhy='SAVING NEEDS THE CLAUDE.AI ARTIFACT VIEW';
 function flatten(jpg){
@@ -823,14 +856,15 @@ function flatten(jpg){
   for(const l of layers)if(l.vis){g.globalCompositeOperation=l.mode&&l.mode!=='normal'?l.mode:'source-over';g.drawImage(l.cv,0,0)}
   return o;
 }
-function saveImg(ext){
-  const o=flatten(ext==='jpg');closePops();
+async function saveImg(ext){
+  closePops();const fn=await askName(ext);if(!fn)return toast('SAVE CANCELLED');
+  const o=flatten(ext==='jpg');
   o.toBlob(async b=>{
     if(!b)return toast('EXPORT FAILED');
     const fallback=()=>{$('#shimg').src=o.toDataURL(ext==='jpg'?'image/jpeg':'image/png',st.jq/100);$('#shimg').hidden=false;$('#shvid').hidden=true;$('#shp').textContent='Right-click or press and hold the image, then choose Save image.';$('#sheet').hidden=false};
-    if(standalone)return directDl(b,'painting-'+Date.now()+'.'+ext);
+    if(standalone)return directDl(b,fn);
     if(!dlCap)return fallback();
-    try{await dlCap.save({filename:'painting-'+Date.now()+'.'+ext,data:b});toast('SAVED')}
+    try{await dlCap.save({filename:fn,data:b});toast('SAVED '+fn)}
     catch(err){if(err&&err.code==='declined')toast('SAVE CANCELLED');else fallback()}
   },ext==='jpg'?'image/jpeg':'image/png',ext==='jpg'?st.jq/100:undefined);
 }
@@ -994,14 +1028,15 @@ async function openProject(o){
   renderLayers();sync();centerView();toast('PROJECT OPENED');
 }
 function showVideo(b){const v=$('#shvid');v.src=URL.createObjectURL(b);v.hidden=false;$('#shimg').hidden=true;$('#shp').textContent='Right-click or press and hold the video, then choose Save video.';$('#sheet').hidden=false}
-async function saveBlob(b,name){
-  const vid=/\.webm$/.test(name);
+async function saveBlob(b,ext){
+  const name=await askName(ext);if(!name)return toast('SAVE CANCELLED');
+  const vid=ext==='webm';
   if(standalone)return directDl(b,name);
   if(!dlCap)return vid?showVideo(b):toast(dlWhy||'SAVING IS NOT AVAILABLE IN THIS VIEW');
   try{await dlCap.save({filename:name,data:b});toast('SAVED')}
   catch(err){if(err&&err.code==='declined')toast('SAVE CANCELLED');else if(vid)showVideo(b);else toast('SAVE FAILED '+((err&&err.code)||''))}
 }
-$('#spj').onclick=()=>{closePops();saveBlob(new Blob([projectJSON()],{type:'application/json'}),'project-'+Date.now()+'.json')};
+$('#spj').onclick=()=>{closePops();saveBlob(new Blob([projectJSON()],{type:'application/json'}),'json')};
 $('#pfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';closePops();if(f)try{await openProject(JSON.parse(await f.text()))}catch(_){toast('COULD NOT OPEN PROJECT')}};
 /* video capture: records the flattened painting at about 10 frames a second while on */
 let rec=null;
@@ -1012,7 +1047,7 @@ $('#rc').onclick=()=>{
   const draw=()=>{g.globalCompositeOperation='source-over';g.fillStyle='#46464f';g.fillRect(0,0,k.width,k.height);for(const l of layers)if(l.vis){g.globalCompositeOperation=l.mode&&l.mode!=='normal'?l.mode:'source-over';g.drawImage(l.cv,0,0,k.width,k.height)}};
   let mr;try{mr=new MediaRecorder(k.captureStream(10),{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'})}catch(_){return toast('RECORDING NOT SUPPORTED HERE')}
   const chunks=[],iv=setInterval(draw,100);draw();mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  mr.onstop=()=>{clearInterval(iv);rec=null;$('#rc').textContent='Record video';saveBlob(new Blob(chunks,{type:'video/webm'}),'timelapse-'+Date.now()+'.webm')};
+  mr.onstop=()=>{clearInterval(iv);rec=null;$('#rc').textContent='Record video';saveBlob(new Blob(chunks,{type:'video/webm'}),'webm')};
   mr.start();rec={mr};$('#rc').textContent='Stop recording';toast('RECORDING');
 };
 
