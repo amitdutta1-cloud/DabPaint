@@ -114,7 +114,7 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 </style>
 </head>
 <body>
-<div id="stage"><div id="paper"><div id="ptex"></div><div id="stack"></div><canvas id="ov"></canvas></div></
+<div id="stage"><div id="paper"><div id="ptex"></div><div id="stack"></div><canvas id="ov"></canvas></div></div>
 <div id="refs"></div>
 
 <div id="bar" class="panel">
@@ -467,6 +467,9 @@ function sync(){
   tools.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===st.tool||(b.id==='eb'&&st.erase)));
   for(const [id,k] of [['k_press','press'],['k_smudge','smudge'],['k_ramp','ramp'],['k_jq','jq'],['k_spn','spN'],['k_sps','spS'],['k_dry','dry'],['k_hold','hold'],['k_grunge','grunge'],['k_mixamt','mixAmt'],['k_gap','rkGap']])$('#'+id).value=st[k];
   $('#k_mix').checked=st.mix;
+  /* show only the settings the active tool uses */
+  const MX='round brush dry square spatter proko rakel fan',PSV={k_press:'round brush dry pencil proko square spatter fan rake smearp rakel liquify',k_smudge:'rake smearp liquify',k_gap:'rakel',k_mix:MX,k_mixamt:MX,k_grunge:'lasso',k_grad:'line',k_ramp:'line',k_dry:'dry',k_spn:'spatter',k_sps:'spatter'};
+  for(const id in PSV){const el=$('#'+id);if(el)(el.closest('label')||el).hidden=!PSV[id].split(' ').includes(st.tool)}
   $('#k_grad').setAttribute('aria-pressed',st.grad);
   $('#vs').style.setProperty('--p',st.sizePos/100);$('#vj').style.setProperty('--p',st.jit/100);$('#vo').style.setProperty('--p',st.op/100);
   if(!$('#cdock').hidden)drawWheel();
@@ -494,7 +497,7 @@ function toHSB(r,g,b){
 }
 const newWalk=()=>{const j=jE();c={h:st.h+rnd()*j*.5,s:st.s+rnd()*j*.4,b:st.b+rnd()*j*.15}};
 const step=(x,y)=>{
-  const j=jE();c.h+=rnd()*j*.35;c.s=clamp(c.s+rnd()*j*.5,0,100);c.b=clamp(c.b+rnd()*j*.3,20,100);
+  const j=jE();c.h+=rnd()*j*.35;c.s=clamp(c.s+rnd()*j*.5,0,100);c.b=clamp(c.b+rnd()*j*.3,Math.min(st.b,20),100);
   const m=mixAt(x,y);
   if(m){const t=toHSB(m[0],m[1],m[2]),f=st.mixAmt/100*.3*m[3];
     c.h=(c.h+((t.h-c.h+540)%360-180)*f+360)%360;c.s+=(t.s-c.s)*f;c.b+=(t.b-c.b)*f}
@@ -598,29 +601,34 @@ let pkPats=null;
 const pkT=[];(function(){const N=128,a=vNoise(N,[[1,.4],[2,.35],[4,.25]]);
   for(let k=0;k<8;k++){const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),d=g.createImageData(N,N),th=.64-k*.035;
     for(let i=0;i<N*N;i++)d.data[i*4+3]=clamp((a[i]-th)*14,0,1)*255;g.putImageData(d,0,0);pkT.push(c)}})();
-const dt=document.createElement('canvas'),dg=dt.getContext('2d');let pkCarry=0;
-const prokoStart=()=>{pkCarry=0};
-function prokoDab(x,y,s,tl=0){
-  const sd=clamp((tl-.12)/.88,0,1),wf=1+sd*sd*3.5+sd*.5,L=s+2,D=Math.ceil(L*dpr),r=s/2,x0=x-L/2,y0=y-L/2;
-  if(dt.width!==D||dt.height!==D){dt.width=dt.height=D}
+const dt=document.createElement('canvas'),dg=dt.getContext('2d');let pkCarry=0,pkTl=0,pkAx=1,pkAy=0;
+const prokoStart=p=>{pkCarry=0;pkTl=p.tl;pkAx=Math.cos(p.az);pkAy=Math.sin(p.az)};
+const pkSd=tl=>{const t=clamp((tl-.08)/.62,0,1);return t*t*(3-2*t)};
+/* b = base size, sd = side-of-pencil amount (0-1), az = pen lean direction: stroke is shorter along the lean, longer across it */
+function prokoDab(x,y,b,pr,sd,az){
+  const maj=b*(1+sd*3.2),mn=Math.max(1,b*(1-.4*sd)),L=maj+2,D=Math.ceil(L*dpr),r=maj/2,x0=x-L/2,y0=y-L/2;
+  if(dt.width<D){dt.width=dt.height=Math.ceil(D/128)*128}
   dg.setTransform(1,0,0,1,0,0);dg.globalAlpha=1;dg.globalCompositeOperation='source-over';dg.clearRect(0,0,D,D);
   dg.setTransform(dpr,0,0,dpr,0,0);
-  const C=L/2,soft=Math.min(.95,PK.soft+sd*.5),gr=dg.createRadialGradient(C,C,r*(1-soft)*.8,C,C,r);
-  gr.addColorStop(0,col());gr.addColorStop(1,col(0));dg.fillStyle=gr;dg.fillRect(0,0,L,L);
-  /* grain comes from the brush's own tile, anchored in canvas space so the tooth does not swim; tilt adds a second, finer graphite pass */
+  const C=L/2,soft=PK.soft*(1-.45*sd);
+  dg.save();dg.translate(C,C);dg.rotate(az+1.5708);dg.scale(1,mn/maj);
+  const gr=dg.createRadialGradient(0,0,r*(1-soft)*.8,0,0,r);gr.addColorStop(0,col());gr.addColorStop(1,col(0));
+  dg.fillStyle=gr;dg.fillRect(-r-1,-r-1,r*2+2,r*2+2);dg.restore();
+  /* brush-owned grain, anchored in canvas space; lighter pressure and more tilt give more tooth */
   if(!pkPats)pkPats=pkT.map(c=>dg.createPattern(c,'repeat'));
-  const u=clamp(PK.depth*.8+sd*.4+.25*(1-Math.min(1,s/(st.size*wf))),0,1);
+  const u=clamp(.1+.5*(1-pr)+sd*.3,0,.9);
   dg.globalCompositeOperation='destination-out';
   const p1=pkPats[Math.round(u*7)];p1.setTransform(new DOMMatrix().translate(-x0,-y0).rotate(62).scale(.6));dg.fillStyle=p1;dg.fillRect(0,0,L,L);
-  if(sd>0){const p2=pkPats[Math.round(sd*5)];p2.setTransform(new DOMMatrix().translate(-x0,-y0).rotate(17).scale(.33));dg.fillStyle=p2;dg.fillRect(0,0,L,L)}
+  if(sd>.02){const p2=pkPats[Math.round(sd*5)];p2.setTransform(new DOMMatrix().translate(-x0,-y0).rotate(17).scale(.33));dg.fillStyle=p2;dg.fillRect(0,0,L,L)}
   dg.globalCompositeOperation='source-over';
-  ctx.globalAlpha=PK.flow*(1-.4*sd)*st.op/100;ctx.drawImage(dt,x0,y0,L,L);ctx.globalAlpha=1;
+  ctx.globalAlpha=Math.min(1,PK.flow*(.55+.45*pr))*(1-.3*sd)*st.op/100;ctx.drawImage(dt,0,0,D,D,x0,y0,L,L);ctx.globalAlpha=1;
 }
-function prokoSize(pr,tl){const sd=clamp(((tl||0)-.12)/.88,0,1);return Math.max(1,st.size*(PK.range+(1-PK.range)*Math.pow(pr,.7))*(1+sd*sd*3.5+sd*.5))}
-function prokoSeg(a,b,pr,tl=0){
-  const s=prokoSize(pr,tl);
-  const sp=Math.max(.8,s*.02),d=Math.hypot(b.x-a.x,b.y-a.y);let t=sp-pkCarry;
-  for(;t<=d;t+=sp){const k=t/d,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k;step(x,y);prokoDab(x,y,s,tl)}
+function prokoSize(pr){return Math.max(1,st.size*(PK.range+(1-PK.range)*Math.pow(pr,.7)))}
+function prokoSeg(a,b,pr,tl,az){
+  pkTl=pkTl*.75+tl*.25;pkAx=pkAx*.75+Math.cos(az)*.25;pkAy=pkAy*.75+Math.sin(az)*.25;
+  const sd=pkSd(pkTl),ang=Math.atan2(pkAy,pkAx),s=prokoSize(pr),mn=s*(1-.4*sd);
+  const sp=Math.max(1.2,mn*.06),d=Math.hypot(b.x-a.x,b.y-a.y);let t=sp-pkCarry;
+  for(;t<=d;t+=sp){const k=t/d,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k;step(x,y);prokoDab(x,y,s,pr,sd,ang)}
   pkCarry=d-(t-sp);
 }
 
@@ -684,7 +692,7 @@ function lineRender(g,a,b,seed){
   R=oR;c=oc;
 }
 const SP={round:.1,square:.22,spatter:.5,liquify:.1},DAB={round:roundDab,square:squareDab,spatter:spatDab,liquify:liquifyDab};
-let strokeMoves=0,holdT=0,hx=0,hy=0,rpT=0,refPickOn=false,refPick=null,armPick=false,strokeType='',picking=null,drawing=false,aid=null,last=null,mid=null,acc=0,pts=[],raf=0,dash=0,smp=1;
+let hp=null,strokeMoves=0,holdT=0,hx=0,hy=0,rpT=0,refPickOn=false,refPick=null,armPick=false,strokeType='',picking=null,drawing=false,aid=null,last=null,mid=null,acc=0,pts=[],raf=0,dash=0,smp=1;
 /* pen pressure scales size; finger and mouse have no real pressure so they stay at full */
 function pressure(e){
   if(e.pointerType!=='pen')return 1;
@@ -693,7 +701,13 @@ function pressure(e){
 }
 const toLocal=(cx,cy)=>{const dx=cx-view.x,dy=cy-view.y,c=Math.cos(-view.a),s=Math.sin(-view.a);return{x:(dx*c-dy*s)/view.s,y:(dx*s+dy*c)/view.s}};
 /* tl = pen tilt 0..1 (from the stylus angle), used by the Proko pencil to widen the mark */
-const pos=e=>({...toLocal(e.clientX,e.clientY),pr:pressure(e),tl:e.pointerType==='pen'?Math.min(1,Math.hypot(e.tiltX||0,e.tiltY||0)/60):0});
+function penTilt(e){
+  if(e.pointerType!=='pen')return{tl:0,az:0};
+  let deg=Math.hypot(e.tiltX||0,e.tiltY||0),az=Math.atan2(e.tiltY||0,e.tiltX||0);
+  if(!deg&&e.altitudeAngle!=null&&e.altitudeAngle<1.55){deg=(Math.PI/2-e.altitudeAngle)*57.3;az=e.azimuthAngle||0}
+  return{tl:Math.min(1,deg/60),az:az-view.a};
+}
+const pos=e=>({...toLocal(e.clientX,e.clientY),pr:pressure(e),...penTilt(e)});
 /* history keeps GPU canvas copies instead of slow pixel read-backs */
 function snapOf(l){const s=document.createElement('canvas');s.width=l.cv.width;s.height=l.cv.height;s.getContext('2d').drawImage(l.cv,0,0);return s}
 function restoreLayer(l,s){const g=l.ctx;g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,l.cv.width,l.cv.height);g.drawImage(s,0,0);g.restore()}
@@ -747,12 +761,12 @@ ov.addEventListener('pointerdown',e=>{
   ctx.globalAlpha=(t==='round'||t==='square'||t==='spatter'||t==='pencil')?st.op/100:1;
   const p=pos(e);last=p;mid=p;acc=0;pts=[p];newWalk();mixBegin();mark(p.x,p.y);
   /* press and hold without moving turns the stroke into an eyedropper */
-  hx=e.clientX;hy=e.clientY;clearTimeout(holdT);holdT=0;strokeMoves=0;
+  hx=e.clientX;hy=e.clientY;clearTimeout(holdT);holdT=0;strokeMoves=0;hp=null;
   if(st.hold<1500){const id=e.pointerId;holdT=setTimeout(()=>{holdT=0;if(drawing&&aid===id&&strokeMoves<3){abortStroke();picking=id;pickAt({clientX:hx,clientY:hy})}},st.hold)}
   if(t==='lasso'||t==='select'){sel=null;loop()}
   else if(t==='rake'||t==='smearp'){smearStart();dir={x:1,y:0}}
   else if(t==='rakel'){rakeLinesStart();dir={x:1,y:0}}
-  else if(t==='proko'){prokoStart();prokoDab(p.x,p.y,prokoSize(p.pr,p.tl),p.tl)}
+  else if(t==='proko'){prokoStart(p);prokoDab(p.x,p.y,prokoSize(p.pr),p.pr,pkSd(p.tl),p.az)}
   else if(t==='line'){lineA=p;lineB=p;lineSeed=(Math.random()*4294967296)>>>0;lineCA=lineCB=st.grad?sampleOr(p.x,p.y):null}
   else if(t==='liquify'){lqx=p.x;lqy=p.y}
   else if(t==='brush'||t==='dry')bristleStart(t==='dry');
@@ -761,12 +775,12 @@ ov.addEventListener('pointerdown',e=>{
   else DAB[t](p.x,p.y,p.pr);
 });
 function move(p){
-  const t=st.tool;strokeMoves++;mark(p.x,p.y);
+  const t=st.tool;if(!hp)hp=p;if(Math.hypot(p.x-hp.x,p.y-hp.y)>3)strokeMoves++;mark(p.x,p.y);
   if(t==='lasso'||t==='select'){pts.push(p);return}
   if(t==='rake'){rake(p);last=p;return}
   if(t==='smearp'){smear(p,true);last=p;return}
   if(t==='rakel'){rakeLines(p);last=p;return}
-  if(t==='proko'){prokoSeg(last,p,p.pr,p.tl);last=p;return}
+  if(t==='proko'){prokoSeg(last,p,p.pr,p.tl,p.az);last=p;return}
   if(t==='brush'||t==='dry'){bristle(p,t==='dry');last=p;return}
   if(t==='pencil'){pencilSeg(last,p);last=p;return}
   if(t==='fan'){fanMove(p);last=p;return}
@@ -1024,7 +1038,7 @@ $('#rconv').onclick=()=>{
 };
 $('#eyed').onclick=()=>{armPick=true;closePops();toast('TAP THE CANVAS OR A REFERENCE TO PICK')};
 $('#shx').onclick=()=>{$('#sheet').hidden=true;$('#shvid').pause()};
-const dbgW=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen')lastPen=performance.now();if(e.type==='pointerdown'||e.buttons>1)$('#dbg').textContent=`${e.pointerType} ${e.type}: buttons=${e.buttons} button=${e.button} pressure=${(e.pressure||0).toFixed(2)}`}};
+const dbgW=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen')lastPen=performance.now();if(e.type==='pointerdown'||e.buttons>1)$('#dbg').textContent=`${e.pointerType} ${e.type}: buttons=${e.buttons} button=${e.button} pressure=${(e.pressure||0).toFixed(2)} tilt=${e.tiltX|0},${e.tiltY|0} alt=${e.altitudeAngle!=null?e.altitudeAngle.toFixed(2):'-'}`}};
 addEventListener('pointerdown',dbgW,true);addEventListener('pointermove',dbgW,true);
 
 /* ---------- bristle brushes, pencil, fan stretch ---------- */
