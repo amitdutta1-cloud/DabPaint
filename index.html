@@ -1325,14 +1325,17 @@ $('#fsb').onclick=()=>{
 applyPaper();addLayer();fit();sync();
 function restore(el,key,dx,dy){let p=null;try{p=localStorage.getItem(key)}catch(e){}
   if(p){const [x,y]=p.split('|');place(el,parseFloat(x),parseFloat(y))}else place(el,dx,dy)}
-restore(dock,'dock',8,Math.max(48,innerHeight-dock.offsetHeight-sdock.offsetHeight-udock.offsetHeight-80));
-restore(sdock,'sdock',8,Math.max(48,innerHeight-sdock.offsetHeight-udock.offsetHeight-80));
-restore(lay,'lay',innerWidth-lay.offsetWidth-8,56);
-restore(udock,'udock',8,56);
+/* default layout: tools top-left, sliders and undo chained under it, layers top-right under the bar. dkv=2 clears older saved positions once */
+{
+  let v=null;try{v=localStorage.getItem('dkv')}catch(e){}
+  if(v!=='2'){try{['dock','sdock','udock','lay','dkatt'].forEach(k=>localStorage.removeItem(k));localStorage.setItem('dkv','2')}catch(e){}}
+}
+restore(dock,'dock',8,56);
+restore(lay,'lay',innerWidth-lay.offsetWidth-8,64);
 {let a=null;try{a=JSON.parse(localStorage.getItem('dkatt'))}catch(e){}
- if(!a){a=[];let p=null;try{p=localStorage.getItem('sdock')}catch(e){}if(!p||p.split('|')[2]!=='0')a.push(['sdock','dock'])}
+ if(!a)a=[['sdock','dock'],['udock','sdock']];
  for(const[k,v]of a){const K=$('#'+k),V=$('#'+v);if(K&&V&&PAN.includes(K)&&PAN.includes(V)&&!inSub(V,K))att.set(K,V)}
- place(dock,dock.offsetLeft,Math.min(dock.offsetTop,innerHeight-dock.offsetHeight-chainH(dock)));stick()}
+ place(dock,8,56);stick();saveAtt()}
 addEventListener('resize',()=>{for(const e of [dock,lay,sdock,udock,cdock])if(!e.hidden&&!att.has(e))place(e,e.offsetLeft,e.offsetTop);stick()});
 try{if(localStorage.getItem('cdockv')==='1')$('#cb').click()}catch(e){}
 </script>
