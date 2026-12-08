@@ -823,10 +823,7 @@ function loop(){
     octx.setLineDash([6,6]);octx.lineDashOffset=-(dash+=.5);octx.strokeStyle='#111';octx.stroke()}
   raf=requestAnimationFrame(loop);
 }
-  el.addEventListener('pointerdown',e=>{e.preventDefault();set(e);try{el.setPointerCapture(e.pointerId)}catch(_){}});
-  el.addEventListener('pointermove',e=>{if(el.hasPointerCapture(e.pointerId)||(e.pointerType==='pen'&&e.pressure>0))set(e)});
-  el.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
-}e=>{e.preventDefault();if(performance.now()-lastPen<1500&&picking===null&&!armPick){abortStroke();pickAt(e);setTimeout(hideLoupe,700)}});
+stage.addEventListener('contextmenu',e=>{e.preventDefault();if(performance.now()-lastPen<1500&&picking===null&&!armPick){abortStroke();pickAt(e);setTimeout(hideLoupe,700)}});
 stage.addEventListener('pointerdown',e=>{
   e.preventDefault();rsDraw();
   if(armPick){armPick=false;pickAt(e);setTimeout(hideLoupe,700);return}
