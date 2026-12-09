@@ -677,7 +677,7 @@ function pkGrain(){
 }
 const dt=document.createElement('canvas'),dg=dt.getContext('2d');let pkCarry=0,pkTl=0,pkAx=1,pkAy=0;
 const prokoStart=p=>{pkCarry=0;pkTl=p.tl;pkAx=Math.cos(p.az);pkAy=Math.sin(p.az)};
-const pkSd=tl=>clamp((tl-.1)/.48,0,1);
+const pkSd=tl=>clamp((tl*60-35)/20,0,1);
 /* b = base size, sd = side-of-pencil amount (0-1), az = pen lean direction: stroke is shorter along the lean, longer across it */
 function prokoDab(x,y,b,pr,sd,az,q=1){
   const maj=b,mn=b*(1-sd*.6),L=maj+2,D=Math.ceil(L*dpr),r=maj/2,x0=x-L/2,y0=y-L/2;
