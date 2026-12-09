@@ -60,7 +60,11 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 #dock #tools button{width:44px;height:46px;flex-direction:column;gap:2px;font-size:8px;border-radius:8px}
 #tools button b{font-size:18px;font-weight:500;line-height:1}
 #sdock{position:fixed;z-index:6;padding:4px;display:flex;flex-direction:column;align-items:center;touch-action:none}
-#sdock .strips{display:flex;gap:6px;padding:2px 0 4px}
+#sdock .strips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:2px 0 4px;max-width:min(290px,calc(100vw - 20px))}
+#sdock .sl label{display:flex;align-items:center;gap:2px;white-space:nowrap}
+#sdock .sl input{width:13px;height:13px;margin:0}
+.pr{display:flex;align-items:center;gap:8px}
+#ps .pr .pin{width:20px;height:20px;flex:none}
 #udock{position:fixed;z-index:6;padding:4px;display:flex;flex-direction:column;align-items:center;touch-action:none}
 #udock .urow{display:flex;gap:6px;padding:2px 0 4px}
 #udock button{width:64px;height:64px;border-radius:12px;font-size:38px;display:flex;align-items:center;justify-content:center}
@@ -108,7 +112,6 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 #rm,#sm{padding:6px;display:flex;flex-direction:column}
 #sm button{height:40px;padding:0 16px;border-radius:8px;font-size:13px;text-align:left;white-space:nowrap}
 #imp{width:40px;height:40px;border-radius:9px;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
-#eyed{margin-top:8px;height:38px;width:100%;border-radius:8px;background:var(--pan2);font-size:12px}
 #sheet{position:fixed;inset:0;z-index:20;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 #sheet img{max-width:92%;max-height:70%;object-fit:contain;background:#46464f}
 #sheet p{margin:0;text-align:center}
@@ -151,7 +154,7 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 </div>
 
 <div id="sdock" class="panel">
-  <div class="grip" id="sgrip" aria-label="Move sliders"><i></i></div>
+  <div class="grip" id="sgrip" aria-label="Move tool settings docker"><i></i></div>
   <div class="strips">
     <div class="sl"><div class="vbar" id="vs" role="slider" aria-label="Size"></div><span>Size</span></div>
     <div class="sl"><div class="vbar" id="vo" role="slider" aria-label="Opacity"></div><span>Opacity</span></div>
@@ -170,7 +173,6 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 <div id="cdock" class="panel" hidden>
   <div class="grip" id="cgrip" aria-label="Move colour picker"><i></i></div><div id="crz" aria-label="Resize colour picker">⤢</div>
   <canvas id="wheel" width="440" height="440"></canvas>
-  <button id="eyed">Pick from canvas</button>
   <label><input id="k_pl" type="checkbox"> Pick active layer only</label>
 </div>
 <div id="ps" class="pop panel" hidden>
@@ -394,9 +396,9 @@ const rcol=s=>s?hsb(...s.split(',').map(Number)):'#444';
 function useCol(){const k=[st.h,st.s,st.b].map(Math.round).join();recent=[k,...recent.filter(x=>x!==k)].slice(0,11);try{localStorage.setItem('recent',JSON.stringify(recent))}catch(e){}if(!$('#cdock').hidden)drawWheel()}
 function drawRing(){
   const T0=-Math.PI/2,G=.8,step=(6.2832-2*G)/10;
-  const seg=(a,b,f)=>{wx.beginPath();wx.arc(220,220,218,a,b);wx.arc(220,220,182,b,a,true);wx.closePath();wx.fillStyle=f;wx.fill();wx.lineWidth=2;wx.strokeStyle='#222';wx.stroke()};
-  seg(T0-G,T0,rcol(recent[0]));seg(T0,T0+G,hsb(st.h,st.s,st.b));
+  const seg=(a,b,f,o=212,k='#222')=>{wx.beginPath();wx.arc(220,220,o,a,b);wx.arc(220,220,182,b,a,true);wx.closePath();wx.fillStyle=f;wx.fill();wx.lineWidth=2;wx.strokeStyle=k;wx.stroke()};
   for(let i=0;i<10;i++)seg(T0+G+i*step,T0+G+(i+1)*step,rcol(recent[i+1]));
+  seg(T0-G,T0,rcol(recent[0]),218,'#000');seg(T0,T0+G,hsb(st.h,st.s,st.b),218,'#000');
 }
 function popPick(e){
   if(home)return;const c=$('#cdock');home={h:c.hidden,l:c.style.left,t:c.style.top,p:att.get(c)};att.delete(c);c.hidden=false;
@@ -431,7 +433,7 @@ wc.addEventListener('pointerdown',e=>{wc.setPointerCapture(e.pointerId);wmode=nu
 wc.addEventListener('pointermove',e=>{if(wc.hasPointerCapture(e.pointerId))wheelPick(e)});
 
 /* ---------- docker, popups ---------- */
-const TOOLS=[['round','●','Round'],['soft','◍','Soft'],['brush','🖌','Brush'],['dry','⌇','Dry'],['pencil','✎','Pencil'],['proko','✐','Proko'],['square','▪','Square'],['line','╱','Line'],['spatter','⁘','Spatter'],['fan','◠','Fan'],['rake','⋔','Smear'],['smearp','⋔','Smear+'],['rakel','⫴','Rake'],['liquify','≋','Liquify'],['lasso','◔','Lasso'],['select','⬚','Select']];
+const TOOLS=[['round','●','Round'],['soft','◍','Soft'],['brush','🖌','Brush'],['dry','⌇','Dry'],['pencil','✒','Ink'],['proko','✐','Proko'],['square','▪','Square'],['line','╱','Line'],['spatter','⁘','Spatter'],['fan','◠','Fan'],['rake','⋔','Smear'],['smearp','⋔','Smear+'],['rakel','⫴','Rake'],['liquify','≋','Liquify'],['lasso','◔','Lasso'],['select','⬚','Select']];
 const tools=$('#tools');
 for(const [id,g,n] of TOOLS){const b=document.createElement('button');b.dataset.t=id;b.setAttribute('aria-label',n);b.innerHTML=`<b>${g}</b>${n}`;b.onclick=()=>{st.tool=id;sync()};tools.append(b)}
 {const b=document.createElement('button');b.id='eb';b.dataset.t='';b.setAttribute('aria-label','Eraser');b.innerHTML='<b>⌫</b>Erase';tools.append(b)}
@@ -503,14 +505,25 @@ $('#pen').onclick=()=>{penOnly=!penOnly;$('#pen').setAttribute('aria-pressed',pe
 
 /* sliders */
 function bind(id,key,label,fn){const e=$('#'+id);e.addEventListener('input',()=>{st[key]=+e.value;sync();toast(label+'  '+(fn?fn():st[key]))})}
-function vbar(id,key,label,fn){
+function vbar(id,key,label,fn,lo=0,hi=100){
   const el=$('#'+id);el.innerHTML='<i class="f"></i><i class="t"></i>';
-  const set=e=>{const r=el.getBoundingClientRect();st[key]=Math.round(clamp(1-(e.clientY-r.top)/r.height,0,1)*100);sync();toast(label+'  '+(fn?fn():st[key]))};
+  const set=e=>{const r=el.getBoundingClientRect();st[key]=Math.round(lo+clamp(1-(e.clientY-r.top)/r.height,0,1)*(hi-lo));sync();toast(label+'  '+(fn?fn():st[key]))};
   el.addEventListener('pointerdown',e=>{e.preventDefault();set(e);try{el.setPointerCapture(e.pointerId)}catch(_){}});
   el.addEventListener('pointermove',e=>{if(el.hasPointerCapture(e.pointerId)||(e.pointerType==='pen'&&e.pressure>0))set(e)});
   el.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
 }
 vbar('vs','sizePos','SIZE',()=>{sizePreview();return st.size});vbar('vj','jit','COLOR JITTER');vbar('vo','op','OPACITY');
+/* optional sliders pinned to the tool settings docker */
+const PIN=[['k_press','press','Pressure'],['k_smudge','smudge','Strength'],['k_gap','rkGap','Gap'],['k_mixamt','mixAmt','Mix'],['k_grunge','grunge','Grunge'],['k_ramp','ramp','Ramp'],['k_dry','dry','Dryness'],['k_spn','spN','Noise'],['k_sps','spS','Particle'],['k_sff','sfF','Falloff'],['k_sfn','sfN','Soft noise']];
+let pins=new Set();try{pins=new Set(JSON.parse(localStorage.getItem('pins'))||[])}catch(e){}
+function setPin(id,on){on?pins.add(id):pins.delete(id);try{localStorage.setItem('pins',JSON.stringify([...pins]))}catch(e){}sync()}
+for(const [id,key,name] of PIN){
+  const r=$('#'+id),row=document.createElement('div'),box=document.createElement('input'),w=document.createElement('div');
+  row.className='pr';r.before(row);box.type='checkbox';box.className='pin';box.id='c_'+id;box.setAttribute('aria-label','Pin '+name);row.append(r,box);
+  w.className='sl';w.id='w_'+id;w.innerHTML=`<div class="vbar" id="d_${id}" role="slider" aria-label="${name}"></div><span><label><input type="checkbox" checked>${name}</label></span>`;
+  $('#sdock .strips').append(w);vbar('d_'+id,key,name.toUpperCase(),null,+r.min,+r.max);
+  box.onchange=()=>setPin(id,box.checked);w.querySelector('input').onchange=()=>setPin(id,false);
+}
 bind('k_press','press','PRESSURE');bind('k_smudge','smudge','STRENGTH');bind('k_ramp','ramp','GRADIENT RAMP');bind('k_jq','jq','JPEG QUALITY');bind('k_spn','spN','SPATTER NOISE');bind('k_dry','dry','BRISTLE DRYNESS');bind('k_hold','hold','EYEDROPPER HOLD',()=>st.hold>=1500?'OFF':st.hold+' MS');bind('k_sps','spS','PARTICLE SIZE');
 bind('k_grunge','grunge','GRUNGE');bind('k_sff','sfF','SOFT FALLOFF');bind('k_sfn','sfN','SOFT NOISE');bind('k_mixamt','mixAmt','MIX AMOUNT');bind('k_gap','rkGap','RAKE GAP');
 $('#k_mix').onchange=e=>{st.mix=e.target.checked;sync();toast('MIX '+(st.mix?'ON':'OFF'))};
@@ -525,6 +538,7 @@ function sync(){
   const MX='round soft brush dry square spatter proko rakel fan',PSV={k_sff:'soft',k_sfn:'soft',k_press:'round soft brush dry pencil proko square spatter fan rake smearp rakel liquify',k_smudge:'rake smearp liquify',k_gap:'rakel',k_mix:MX,k_mixamt:MX,k_grunge:'lasso',k_grad:'line',k_ramp:'line',k_dry:'dry',k_spn:'spatter',k_sps:'spatter'};
   for(const id in PSV){const el=$('#'+id);if(el)(el.closest('label')||el).hidden=!PSV[id].split(' ').includes(st.tool)}
   $('#k_grad').setAttribute('aria-pressed',st.grad);
+  for(const [id,key] of PIN){const r=$('#'+id);$('#c_'+id).checked=pins.has(id);$('#w_'+id).hidden=!pins.has(id)||!PSV[id].split(' ').includes(st.tool);$('#d_'+id).style.setProperty('--p',(st[key]-r.min)/(r.max-r.min))}
   $('#vs').style.setProperty('--p',st.sizePos/100);$('#vj').style.setProperty('--p',st.jit/100);$('#vo').style.setProperty('--p',st.op/100);
   if(!$('#cdock').hidden)drawWheel();
 }
@@ -649,21 +663,22 @@ function rakeLines(p){
 }
 
 /* PROKO PENCIL (from Infinite Painter video): soft dabs, 2% spacing, pressure+tilt size, grain pinned to canvas */
-const PK={range:.05,flow:.82,soft:.44,depth:.49};
-/* canvas-sized grain: never tiles; partial alpha so repeated strokes reach full coverage */
+const PK={range:.05,flow:.82,soft:.44,depth:.49,gain:.1};
+/* canvas-sized dry-pastel tooth: clumped, crisp-edged flecks */
 let pkG=null;
 function pkGrain(){
   if(pkG&&pkG.width===cv.width&&pkG.height===cv.height)return pkG;
-  const n=document.createElement('canvas');n.width=Math.ceil(cv.width/2);n.height=Math.ceil(cv.height/2);
-  const g=n.getContext('2d'),d=g.createImageData(n.width,n.height);
-  for(let i=3;i<d.data.length;i+=4)d.data[i]=clamp((Math.random()-.3)*1.8,0,1)*235;
-  g.putImageData(d,0,0);
-  pkG=document.createElement('canvas');pkG.width=cv.width;pkG.height=cv.height;pkG.getContext('2d').drawImage(n,0,0,cv.width,cv.height);
-  return pkG;
+  const w=cv.width,h=cv.height;pkG=document.createElement('canvas');pkG.width=w;pkG.height=h;
+  const g=pkG.getContext('2d'),d=g.createImageData(w,h);
+  const noise=s=>{const W2=Math.ceil(w/s)+2,a=Float32Array.from({length:W2*(Math.ceil(h/s)+2)},Math.random);
+    return(x,y)=>{const X=x/s,Y=y/s,i=X|0,j=Y|0,fx=X-i,fy=Y-j,k=j*W2+i,t=a[k]+(a[k+1]-a[k])*fx,u=a[k+W2]+(a[k+W2+1]-a[k+W2])*fx;return t+(u-t)*fy}};
+  const A=noise(5.5),B=noise(2.3);
+  for(let y=0,i=3;y<h;y++)for(let x=0;x<w;x++,i+=4)d.data[i]=clamp((.45*A(x,y)+.35*B(x,y)+.2*Math.random()-.54)*7,0,1)*255;
+  g.putImageData(d,0,0);return pkG;
 }
 const dt=document.createElement('canvas'),dg=dt.getContext('2d');let pkCarry=0,pkTl=0,pkAx=1,pkAy=0;
 const prokoStart=p=>{pkCarry=0;pkTl=p.tl;pkAx=Math.cos(p.az);pkAy=Math.sin(p.az)};
-const pkSd=tl=>{const t=clamp((tl-.08)/.62,0,1);return t*t*(3-2*t)};
+const pkSd=tl=>Math.pow(clamp((tl-.08)/.87,0,1),1.4);
 /* b = base size, sd = side-of-pencil amount (0-1), az = pen lean direction: stroke is shorter along the lean, longer across it */
 function prokoDab(x,y,b,pr,sd,az,q=1){
   const maj=b,mn=b*(1-sd*.6),L=maj+2,D=Math.ceil(L*dpr),r=maj/2,x0=x-L/2,y0=y-L/2;
@@ -676,12 +691,12 @@ function prokoDab(x,y,b,pr,sd,az,q=1){
   dg.fillStyle=gr;dg.fillRect(-r-1,-r-1,r*2+2,r*2+2);dg.restore();
   /* brush-owned grain, anchored in canvas space; lighter pressure and more tilt give more tooth */
   dg.setTransform(1,0,0,1,0,0);dg.globalCompositeOperation='destination-out';
-  dg.globalAlpha=clamp(.2+.5*(1-pr)+sd*.3,0,.9);dg.drawImage(pkGrain(),-x0*dpr,-y0*dpr);dg.globalAlpha=1;
+  dg.globalAlpha=clamp(.55+.35*(1-pr)+sd*.15,0,.97);dg.drawImage(pkGrain(),-x0*dpr,-y0*dpr);dg.globalAlpha=1;
 
   dg.globalCompositeOperation='source-over';
-  let al=Math.min(1,PK.flow*(.55+.45*pr))*st.op/100;if(q>1)al=1-Math.pow(1-al,q);ctx.globalAlpha=al;ctx.drawImage(dt,0,0,D,D,x0,y0,L,L);ctx.globalAlpha=1;
+  let al=Math.min(1,PK.flow*(.55+.45*pr))*PK.gain*st.op/100;if(q>1)al=1-Math.pow(1-al,q);ctx.globalAlpha=al;ctx.drawImage(dt,0,0,D,D,x0,y0,L,L);ctx.globalAlpha=1;
 }
-function prokoSize(pr,sd=0){const m=Math.min(6,st.size);return Math.max(1,(m+(30-m)*sd)*(PK.range+(1-PK.range)*Math.pow(pr,.7)))}
+function prokoSize(pr,sd=0){const m=Math.min(6,st.size);return Math.max(1,m*(1+19*sd)*(PK.range+(1-PK.range)*Math.pow(pr,.7)))}
 function prokoSeg(a,b,pr,tl,az){
   pkTl=pkTl*.75+tl*.25;pkAx=pkAx*.75+Math.cos(az)*.25;pkAy=pkAy*.75+Math.sin(az)*.25;
   const sd=pkSd(pkTl),ang=Math.atan2(pkAy,pkAx),s=prokoSize(pr,sd);
@@ -808,7 +823,7 @@ function beginStroke(){
   if(!hb||hb.width!==cv.width||hb.height!==cv.height){hb=document.createElement('canvas');hb.width=cv.width;hb.height=cv.height}
   const g=hb.getContext('2d');g.clearRect(0,0,hb.width,hb.height);g.drawImage(cv,0,0);dr=null;
 }
-function mark(x,y){const r=st.tool==='lasso'?4:st.tool==='proko'?24:st.size*.75+8;dr=dr?{x0:Math.min(dr.x0,x-r),y0:Math.min(dr.y0,y-r),x1:Math.max(dr.x1,x+r),y1:Math.max(dr.y1,y+r)}:{x0:x-r,y0:y-r,x1:x+r,y1:y+r}}
+function mark(x,y){const r=st.tool==='lasso'?4:st.tool==='proko'?64:st.size*.75+8;dr=dr?{x0:Math.min(dr.x0,x-r),y0:Math.min(dr.y0,y-r),x1:Math.max(dr.x1,x+r),y1:Math.max(dr.y1,y+r)}:{x0:x-r,y0:y-r,x1:x+r,y1:y+r}}
 function commitStroke(){
   if(!dr||st.tool==='select'||(st.tool==='lasso'&&pts.length<3)){dr=null;return}
   const x=clamp(Math.floor(dr.x0*dpr),0,cv.width),y=clamp(Math.floor(dr.y0*dpr),0,cv.height),w=clamp(Math.ceil(dr.x1*dpr),0,cv.width)-x,h=clamp(Math.ceil(dr.y1*dpr),0,cv.height)-y;dr=null;
@@ -854,7 +869,7 @@ stage.addEventListener('pointerdown',e=>{
   else DAB[t](p.x,p.y,p.pr);
 });
 function move(p){
-  const t=st.tool;if(!hp)hp=p;if(Math.hypot(p.x-hp.x,p.y-hp.y)>3)strokeMoves++;mark(p.x,p.y);
+  const t=st.tool;if(t==='round'||t==='square'||t==='spatter'||t==='pencil')ctx.globalAlpha=st.op/100;if(!hp)hp=p;if(Math.hypot(p.x-hp.x,p.y-hp.y)>3)strokeMoves++;mark(p.x,p.y);
   if(t==='lasso'||t==='select'){pts.push(p);return}
   if(t==='rake'){rake(p);last=p;return}
   if(t==='smearp'){smear(p,true);last=p;return}
@@ -1195,7 +1210,6 @@ $('#rconv').onclick=()=>{
     r.el.remove();refs.splice(refs.indexOf(r),1);if(aref===r)aref=refs[refs.length-1]||null;rmTarget=null;toast('CONVERTED TO PAINT LAYER')}
   closePops();
 };
-$('#eyed').onclick=()=>{armPick=true;closePops();toast('TAP THE CANVAS OR A REFERENCE TO PICK')};
 $('#shx').onclick=()=>{$('#sheet').hidden=true;$('#shvid').pause()};
 const dbgW=e=>{if(e.pointerType!=='touch'){if(e.pointerType==='pen')lastPen=performance.now();if(e.type==='pointerdown'||e.buttons>1)$('#dbg').textContent=`${e.pointerType} ${e.type}: buttons=${e.buttons} button=${e.button} pressure=${(e.pressure||0).toFixed(2)} tilt=${e.tiltX|0},${e.tiltY|0} alt=${e.altitudeAngle!=null?e.altitudeAngle.toFixed(2):'-'}`}};
 addEventListener('pointerdown',dbgW,true);addEventListener('pointermove',dbgW,true);
@@ -1223,23 +1237,14 @@ function bristle(p,dry){
   ctx.lineCap='round';ctx.lineWidth=bw;
   for(let k=0;k<6;k++){const q=paths[k];if(!q.length)continue;ctx.strokeStyle=cols[k];ctx.beginPath();for(let i=0;i<q.length;i+=4){ctx.moveTo(q[i],q[i+1]);ctx.lineTo(q[i+2],q[i+3])}ctx.stroke()}
 }
-/* Pencil: strokes filled with a streaky graphite grain that stays fixed to the paper */
-const GN=document.createElement('canvas');GN.width=GN.height=128;
-(function(){const g=GN.getContext('2d'),d=g.createImageData(128,128),cl=Array.from({length:128},()=>.35+Math.random()*.65);
-  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const v=Math.random()*cl[x];d.data[(y*128+x)*4+3]=v>.28?255*Math.min(1,(v-.28)*2.4):0}
-  g.putImageData(d,0,0)})();
-const PC=new Map();
-function pencilPat(h,s,b){
-  const key=Math.round(h/4)+'|'+Math.round(s/4)+'|'+Math.round(b/4);let p=PC.get(key);if(p)return p;
-  if(PC.size>80)PC.clear();
-  const t=document.createElement('canvas');t.width=t.height=128;const g=t.getContext('2d');
-  g.fillStyle=hsb(h,s,b);g.fillRect(0,0,128,128);g.globalCompositeOperation='destination-in';g.drawImage(GN,0,0);
-  p=ctx.createPattern(t,'repeat');PC.set(key,p);return p;
-}
+/* Ink: solid quill nib (flat ellipse held at -45deg), width follows pressure */
 function pencilSeg(a,b){
-  step(b.x,b.y);const w=Math.max(1,st.size*b.pr);
-  ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=w;ctx.strokeStyle=w<3?hsb(c.h,c.s,c.b,.85):pencilPat(c.h,c.s,c.b);
-  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  step(b.x,b.y);
+  const w=p=>Math.max(.5,st.size/2*Math.pow(p,1.8)),w0=w(a.pr),w1=w(b.pr),d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/Math.max(.35,Math.min(w0,w1)*.1)));
+  ctx.fillStyle=col();ctx.beginPath();
+  for(let i=0;i<=n;i++){const k=i/n,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k,r=w0+(w1-w0)*k;
+    ctx.moveTo(x+r*.707,y-r*.707);ctx.ellipse(x,y,r,Math.max(.35,r*.35),-.785,0,6.2832)}
+  ctx.fill();
 }
 /* Fan stretch: many hairlines, each a copy of the stroke scaled around the first touch point */
 function fanStart(p){
@@ -1421,7 +1426,7 @@ addEventListener('pointerdown',()=>{history.pushState({dab:1},'');addEventListen
 $('#pfile').addEventListener('change',()=>{fileH=null});
 $('#np').addEventListener('click',()=>{if(!npArm){fileH=null;edits++}});
 $('#cgrip').addEventListener('pointerdown',()=>{home=null});
-$('#mem').onclick=()=>{clearHist();TC.clear();SC.clear();PC.clear();hb=pkG=null;dt.width=sfT.width=1;closePops();toast('MEMORY FREED')};
+$('#mem').onclick=()=>{clearHist();TC.clear();SC.clear();hb=pkG=null;dt.width=sfT.width=1;closePops();toast('MEMORY FREED')};
 setTimeout(async()=>{try{const j=await idb('readonly',s=>s.get('p'));if(j)await openProject(JSON.parse(j))}catch(e){}busy=false},0);
 
 /* ---------- start ---------- */
