@@ -122,11 +122,21 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
 #pv select{height:32px;background:var(--pan2);color:var(--tx);border:0;border-radius:6px}
 #cdock label,#sm label{display:flex;gap:6px;align-items:center;padding:4px;font-size:11px}
 #loupe{position:fixed;width:88px;height:88px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px #000a,0 4px 14px #0009;pointer-events:none;z-index:10}
+#cvid{position:absolute;inset:0;width:100%;height:100%;background:#000;touch-action:none}
+#vbar{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(520px,calc(100vw - 16px));display:flex;align-items:center;gap:4px;padding:6px;z-index:7}
+#vbar button{min-width:44px;height:44px;border-radius:8px;font-size:16px}
+#vseek{flex:1;min-width:0;accent-color:var(--acc)}
+#vl{width:230px;display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow-y:auto}
+#vl button,#vl label{min-height:42px;border-radius:8px;background:var(--pan2);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+#ask{position:fixed;inset:0;z-index:21;background:#0009;display:flex;align-items:center;justify-content:center}
+#ask .box{width:min(320px,90vw);padding:16px;display:flex;flex-direction:column;gap:12px;text-align:center;font-size:14px}
+#ask button{height:42px;border-radius:8px;background:var(--pan2)}
+#ask #askyes{background:var(--acc);color:#000}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<div id="stage"><div id="paper"><div id="ptex"></div><div id="stack"></div><canvas id="ov"></canvas></div></div>
+<div id="stage"><div id="paper"><div id="ptex"></div><div id="stack"></div><canvas id="ov"></canvas><video id="cvid" playsinline hidden></video></div></div>
 <div id="refs"></div>
 
 <div id="bar" class="panel">
@@ -204,6 +214,7 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
   <label>Bitrate (Mbps) <select id="vbr"><option>2</option><option selected>5</option><option>8</option><option>16</option></select></label>
   <label>Time-lapse interval (s) <input id="vint" type="number" min="0.5" step="0.5" value="2"></label>
   <button id="rc">Record video</button>
+  <button id="pvid">▶ Play video on canvas</button>
   <button id="mem">Free memory (clears undo)</button>
   <button id="fsb">Full screen</button>
   <button id="np">New project</button>
@@ -236,6 +247,10 @@ button[aria-pressed="true"]{background:var(--acc);color:#10231a}
   <label class="ck" id="sdr" hidden><input id="sdv" type="checkbox" checked><span id="sdt">Save as new version</span></label>
   <div class="bt"><button id="sdno">Cancel</button><button id="sdok">Save</button></div>
 </div></div>
+<div id="vl" class="pop panel" hidden></div>
+<input id="vfile" type="file" accept="video/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+<div id="vbar" class="panel" hidden><button id="vpp" aria-label="Play or pause">❚❚</button><input id="vseek" type="range" min="0" max="1000" value="0" aria-label="Seek"><button id="vloop" aria-label="Loop" aria-pressed="false">⟳</button><button id="vspd" aria-label="Playback speed">1×</button><button id="vx" aria-label="Close video">✕</button></div>
+<div id="ask" hidden><div class="box panel">Play this recording on the canvas?<button id="askyes">Play on canvas</button><button id="askno">Not now</button></div></div>
 <div id="loupe" hidden></div>
 <div id="toast"></div>
 
@@ -437,7 +452,7 @@ const TOOLS=[['round','●','Round'],['soft','◍','Soft'],['brush','🖌','Brus
 const tools=$('#tools');
 for(const [id,g,n] of TOOLS){const b=document.createElement('button');b.dataset.t=id;b.setAttribute('aria-label',n);b.innerHTML=`<b>${g}</b>${n}`;b.onclick=()=>{st.tool=id;sync()};tools.append(b)}
 {const b=document.createElement('button');b.id='eb';b.dataset.t='';b.setAttribute('aria-label','Eraser');b.innerHTML='<b>⌫</b>Erase';tools.append(b)}
-const pops=[$('#ps'),$('#pv'),$('#rm'),$('#pz'),$('#sm'),$('#lm'),$('#pp')];
+const pops=[$('#ps'),$('#pv'),$('#rm'),$('#pz'),$('#sm'),$('#lm'),$('#pp'),$('#vl')];
 function closePops(){pops.forEach(p=>p.hidden=true)}
 function openPop(el){
   const was=!el.hidden;closePops();if(was)return;el.hidden=false;
@@ -1354,6 +1369,7 @@ $('#pfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';close
 let rec=null;
 $('#rc').onclick=()=>{
   closePops();if(rec){rec.mr.stop();return}
+  vStop();
   const k=document.createElement('canvas'),z=Math.min(1,1280/Math.max(cv.width,cv.height));k.width=Math.round(cv.width*z);k.height=Math.round(cv.height*z);
   const g=k.getContext('2d');
   const draw=()=>{updateClips();g.globalCompositeOperation='source-over';if(!paperFill(g,k.width,k.height)){g.fillStyle='#fff';g.fillRect(0,0,k.width,k.height)}for(const l of layers)if(l.vis){g.globalCompositeOperation=gco(l);g.drawImage(dis(l),0,0,k.width,k.height)}};
@@ -1361,9 +1377,62 @@ $('#rc').onclick=()=>{
   let mr,s;try{s=k.captureStream(tl?0:fps);mr=new MediaRecorder(s,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm',videoBitsPerSecond:$('#vbr').value*1e6})}catch(_){return toast('RECORDING NOT SUPPORTED HERE')}
   const chunks=[];let iv,seen=-1;mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   const frame=()=>{if(seen===edits&&!drawing)return;seen=edits;mr.resume();draw();s.getVideoTracks()[0].requestFrame();setTimeout(()=>{if(mr.state==='recording')mr.pause()},1000/fps)};
-  mr.onstop=()=>{clearInterval(iv);rec=null;$('#rc').textContent='Record video';saveBlob(new Blob(chunks,{type:'video/webm'}),'webm')};
+  mr.onstop=()=>{clearInterval(iv);rec=null;$('#rc').textContent='Record video';finishRec(new Blob(chunks,{type:'video/webm'}))};
   mr.start();if(tl){mr.pause();frame();iv=setInterval(frame,Math.max(.5,+$('#vint').value||2)*1000)}else{draw();iv=setInterval(draw,1000/fps)}rec={mr};$('#rc').textContent='Stop recording';toast('RECORDING');
 };
+
+/* ---------- video playback on the canvas ---------- */
+const cvid=$('#cvid');let vurl=null,vids=null;
+async function loadVids(){if(!vids){let a=null;try{a=await idb('readonly',s=>s.get('vids'))}catch(e){}vids=vids||a||[]}return vids}
+async function keepVid(b){
+  const a=await loadVids();a.unshift({t:Date.now(),b});a.length=Math.min(a.length,5);
+  try{await idb('readwrite',s=>s.put(a,'vids'))}catch(e){toast('VIDEO KEPT FOR THIS SESSION ONLY')}
+}
+function playOnCanvas(b){
+  vStop();closePops();abortStroke();sel=null;octx.clearRect(0,0,W,H);
+  vurl=URL.createObjectURL(b);cvid.src=vurl;cvid.playbackRate=1;$('#vspd').textContent='1×';$('#vseek').value=0;
+  cvid.hidden=false;$('#vbar').hidden=false;
+  cvid.play().catch(()=>{});
+}
+function vStop(){
+  if(!vurl)return;cvid.pause();cvid.removeAttribute('src');cvid.load();URL.revokeObjectURL(vurl);vurl=null;
+  cvid.hidden=true;$('#vbar').hidden=true;
+}
+cvid.onloadedmetadata=()=>{
+  /* same shape as the canvas: fill it edge to edge; otherwise letterbox, never distort */
+  cvid.style.objectFit=Math.abs(cvid.videoWidth/cvid.videoHeight/(W/H)-1)<.01?'fill':'contain';
+  /* recorded WebM files have no stored length; jumping far ahead makes the browser work it out */
+  if(cvid.duration===Infinity){cvid.ontimeupdate=()=>{cvid.ontimeupdate=vTick;cvid.currentTime=0;cvid.play().catch(()=>{})};cvid.currentTime=1e101}
+  else cvid.ontimeupdate=vTick;
+};
+function vTick(){if(isFinite(cvid.duration))$('#vseek').value=cvid.currentTime/cvid.duration*1000}
+cvid.onplay=()=>{$('#vpp').textContent='❚❚'};cvid.onpause=()=>{$('#vpp').textContent='▶'};
+cvid.onerror=()=>{if(vurl){vStop();toast('CANNOT PLAY THIS VIDEO')}};
+cvid.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation()});/* no painting under the video */
+$('#vpp').onclick=()=>cvid.paused?cvid.play():cvid.pause();
+$('#vseek').oninput=e=>{if(isFinite(cvid.duration))cvid.currentTime=e.target.value/1000*cvid.duration};
+$('#vloop').onclick=e=>{cvid.loop=!cvid.loop;e.currentTarget.setAttribute('aria-pressed',cvid.loop)};
+$('#vspd').onclick=e=>{const a=[.5,1,2,4],r=a[(a.indexOf(cvid.playbackRate)+1)%a.length];cvid.playbackRate=r;e.currentTarget.textContent=r+'×'};
+$('#vx').onclick=vStop;
+$('#pvid').onclick=async()=>{
+  closePops();const m=$('#vl'),a=await loadVids();m.textContent='';
+  for(const v of a){const b=document.createElement('button');b.textContent='▶ '+new Date(v.t).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});b.onclick=()=>playOnCanvas(v.b);m.append(b)}
+  const f=document.createElement('button');f.textContent='Choose a video file…';f.onclick=()=>{closePops();$('#vfile').click()};m.append(f);
+  openPop(m);
+};
+$('#vfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)playOnCanvas(f)};
+for(const[id,ev]of[['#capply','click'],['#pfile','change'],['#np','click']])$(id).addEventListener(ev,vStop);
+function askPlay(b){
+  const d=$('#ask');d.hidden=false;
+  $('#askyes').onclick=()=>{d.hidden=true;playOnCanvas(b)};$('#askno').onclick=()=>{d.hidden=true};
+}
+async function finishRec(b){
+  const kept=keepVid(b);
+  try{await saveBlob(b,'webm')}catch(e){toast('SAVE FAILED')}
+  await kept;
+  /* if the manual-save preview is showing, ask after it is closed */
+  if($('#sheet').hidden)askPlay(b);else $('#shx').addEventListener('click',()=>askPlay(b),{once:true});
+}
 
 /* ---------- full screen and install ---------- */
 $('#fsb').onclick=()=>{
